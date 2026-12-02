@@ -8,6 +8,8 @@ from signin.models import StudentRegistration, Payment
 
 User = get_user_model()
 
+STEP2_REQUIRED_FIELDS = {"dob": "2000-01-01", "parent_phone": "9999999999", "current_year": "3rd year"}
+
 
 class TestRegisterStep1View(TestCase):
     def setUp(self):
@@ -104,6 +106,7 @@ class TestRegisterStep2View(TestCase):
     def test_creates_draft_registration(self):
         course = self._course()
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
             "city": "Hyderabad",
             "college": "JNTU",
@@ -120,6 +123,7 @@ class TestRegisterStep2View(TestCase):
 
     def test_nonexistent_email_returns_404(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "nobody@example.com",
             "city": "City",
             "college": "College", "branch": "Branch",
@@ -132,6 +136,7 @@ class TestRegisterStep2View(TestCase):
 
     def test_terms_not_agreed_returns_400(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
             "city": "City",
             "college": "College", "branch": "Branch",
@@ -144,6 +149,7 @@ class TestRegisterStep2View(TestCase):
 
     def test_batch_type_needing_no_program_skips_requirement(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
             "city": "Hyderabad",
             "college": "JNTU", "branch": "CSE",
@@ -161,6 +167,7 @@ class TestRegisterStep3View(TestCase):
             email="fee@example.com", password=None, first_name="Fee", last_name="Payer",
         )
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "fee@example.com", "city": "Hyderabad", "college": "JNTU", "branch": "CSE",
             "batch_type_code": "CREW", "why_join": "Learn", "terms_agreed": True,
         })

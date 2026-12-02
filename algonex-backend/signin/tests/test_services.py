@@ -105,8 +105,9 @@ class TestRegisterStep2(TestCase):
     def _payload(self, **overrides):
         payload = dict(
             email="john@example.com",
+            dob="2000-01-01", parent_phone="9999999999",
             city="Hyderabad", college="JNTU", branch="CSE",
-            degree_level="bachelors", graduation_year=2025,
+            degree_level="bachelors", graduation_year=2025, current_year="3rd year",
             batch_type_code="SPARK", why_join="Learn", terms_agreed=True,
         )
         payload.update(overrides)
@@ -169,7 +170,8 @@ class TestRegisterStep3(TestCase):
         )
         crew = BatchType.objects.get(code="CREW")
         result = register_step2(
-            email="fee@example.com", city="Hyderabad", college="JNTU", branch="CSE",
+            email="fee@example.com", dob="2000-01-01", parent_phone="9999999999",
+            city="Hyderabad", college="JNTU", branch="CSE", current_year="3rd year",
             batch_type_code="CREW", why_join="Learn", terms_agreed=True,
         )
         self.registration_id = result["registration_id"]

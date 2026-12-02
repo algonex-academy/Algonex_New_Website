@@ -41,27 +41,18 @@ class Step2Serializer(serializers.Serializer):
     email = serializers.EmailField()
     verification_token = serializers.CharField(required=False, allow_blank=True, default="")
 
-    # Address
-    street_address = serializers.CharField(required=False, allow_blank=True, default="")
-    city = serializers.CharField(max_length=100)
-    state = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
-    country = serializers.CharField(max_length=100, default="India")
-    pincode = serializers.CharField(max_length=10, required=False, allow_blank=True, default="")
-
-    # Education
+    # Personal & academic (TRD §3 Step 1 — kept on this call since duplicate
+    # detection in Step 1 already needs to happen before any of this is known)
+    dob = serializers.CharField(max_length=20)
+    parent_phone = serializers.CharField(max_length=20)
+    city = serializers.CharField(max_length=100, help_text="Single free-text location field (TRD: one field only).")
     college = serializers.CharField(max_length=255)
     branch = serializers.CharField(max_length=100)
     degree_level = serializers.ChoiceField(
         choices=["diploma", "bachelors", "masters", "phd", "other"], required=False, allow_blank=True, default=""
     )
     graduation_year = serializers.IntegerField(min_value=1990, max_value=2040, required=False, allow_null=True, default=None)
-    current_year = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
-
-    # Employment
-    employment_status = serializers.ChoiceField(
-        choices=["student", "employed", "freelancer", "unemployed"], required=False, allow_blank=True, default=""
-    )
-    years_of_experience = serializers.IntegerField(min_value=0, default=0)
+    current_year = serializers.CharField(max_length=20)
 
     # Registration type / batch / program
     batch_type_code = serializers.CharField(max_length=20)
