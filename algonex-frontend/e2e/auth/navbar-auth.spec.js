@@ -6,7 +6,7 @@ test.describe("Navbar Authentication States", () => {
     await clearAuth(page);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Sign In" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign Up" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Register" })).toBeVisible();
   });
 
   test("authenticated: avatar dropdown shown", async ({ page }) => {
