@@ -7,7 +7,7 @@ import {
 import {
   UserOutlined, MailOutlined, PhoneOutlined,
   HomeOutlined, BookOutlined, SolutionOutlined,
-  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, CopyOutlined,
+  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, CopyOutlined, LockOutlined,
 } from "@ant-design/icons";
 import { registrationAPI } from "../../api/registration";
 import { programsAPI } from "../../api/programs";
@@ -58,6 +58,7 @@ export default function RegisterPage() {
   // Step 3
   const [registrationId, setRegistrationId] = useState(null);
   const [requiresFeeStep, setRequiresFeeStep] = useState(true);
+  const [requiresPasswordSetup, setRequiresPasswordSetup] = useState(false);
 
   const programSlug = searchParams.get("program");
   const presetBatchType = searchParams.get("batchType");
@@ -164,6 +165,7 @@ export default function RegisterPage() {
       const data = res.data?.data || res.data;
       setRegistrationId(data.registration_id);
       setRequiresFeeStep(data.requires_fee_step);
+      setRequiresPasswordSetup(data.requires_password_setup);
       setCurrentStep(2);
     } catch (err) {
       message.error(apiErrorMessage(err, "Failed to save your details. Please try again."));
@@ -182,6 +184,10 @@ export default function RegisterPage() {
         registration_fee_paying: requiresFeeStep ? values.registration_fee_paying : 0,
         consent_policy_version: CONSENT_POLICY_VERSION,
       };
+      if (requiresPasswordSetup) {
+        payload.password = values.password;
+        payload.confirm_password = values.confirm_password;
+      }
       const res = await registrationAPI.step3(payload);
       const data = res.data?.data || res.data;
       setStudentId(data.student_id);
@@ -229,15 +235,8 @@ export default function RegisterPage() {
             </div>
           </div>
           <Button type="primary" onClick={() => navigate("/signin")} block>
-            Set Up Password & Sign In
+            Sign In
           </Button>
-          <Alert
-            type="info"
-            showIcon
-            message="Want to access your account later?"
-            description="You can set up a password anytime from the Sign In page using your registered email."
-            style={{ textAlign: "left", marginTop: 16 }}
-          />
         </Card>
       </div>
     );
@@ -527,6 +526,42 @@ export default function RegisterPage() {
                     ]}
                   >
                     <InputNumber min={0} precision={2} style={{ width: "100%" }} prefix="₹" />
+                  </Form.Item>
+                </>
+              )}
+
+              {requiresPasswordSetup && (
+                <>
+                  <div style={{ marginBottom: 8 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
+                      <LockOutlined style={{ color: "#00B4D8" }} /> Set Up Your Password
+                    </h3>
+                  </div>
+                  <Form.Item
+                    name="password"
+                    label="Password"
+                    rules={[
+                      { required: true, message: "Please enter a password" },
+                      { min: 8, message: "Password must be at least 8 characters" },
+                    ]}
+                  >
+                    <Input.Password prefix={<LockOutlined />} placeholder="At least 8 characters" />
+                  </Form.Item>
+                  <Form.Item
+                    name="confirm_password"
+                    label="Confirm Password"
+                    dependencies={["password"]}
+                    rules={[
+                      { required: true, message: "Please confirm your password" },
+                      ({ getFieldValue }) => ({
+                        validator(_, value) {
+                          if (!value || getFieldValue("password") === value) return Promise.resolve();
+                          return Promise.reject("Passwords do not match");
+                        },
+                      }),
+                    ]}
+                  >
+                    <Input.Password prefix={<LockOutlined />} placeholder="Re-enter your password" />
                   </Form.Item>
                 </>
               )}

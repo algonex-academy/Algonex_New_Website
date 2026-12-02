@@ -7,7 +7,7 @@ from django.utils import timezone
 from .models import StudentRegistration, Payment
 from .exceptions import (
     UserNotFound, TermsNotAgreed, InvalidOTP, VerificationRequired, ProgramRequired, InvalidFeeAmounts,
-    RegistrationNotFound,
+    RegistrationNotFound, PasswordRequired,
 )
 from .id_generation import get_or_assign_permanent_student_id
 
@@ -144,10 +144,16 @@ def register_step2(*, email, batch_type_code, terms_agreed, why_join, verificati
     reg, _ = StudentRegistration.objects.update_or_create(
         user=user, batch_type_ref=batch_type, status="Draft", defaults=profile_data,
     )
-    return {"registration_id": reg.id, "requires_fee_step": bool(program and program.price)}
+    return {
+        "registration_id": reg.id,
+        "requires_fee_step": bool(program and program.price),
+        "requires_password_setup": not user.has_usable_password(),
+    }
 
 
-def register_step3(*, registration_id, email, total_amount, registration_fee_paying, consent_policy_version):
+def register_step3(
+    *, registration_id, email, total_amount, registration_fee_paying, consent_policy_version, password=""
+):
     if total_amount < 0 or registration_fee_paying < 0:
         raise InvalidFeeAmounts("Amounts cannot be negative.")
     if registration_fee_paying > total_amount:
@@ -178,6 +184,15 @@ def register_step3(*, registration_id, email, total_amount, registration_fee_pay
         # as "not found" either way, so this doesn't become an email-enumeration oracle.
         if reg.user.email != email:
             raise RegistrationNotFound()
+
+        # First-time identities must leave registration with a usable password (no
+        # separate account-creation step exists yet). Returning identities already
+        # have one from their first registration — don't ask again.
+        if not reg.user.has_usable_password():
+            if not password:
+                raise PasswordRequired()
+            reg.user.set_password(password)
+            reg.user.save(update_fields=["password"])
 
         # A program's real price is never client-trusted: otherwise anyone could claim
         # total_amount=0 on a paid program to skip payment review and get auto-approved.

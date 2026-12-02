@@ -69,3 +69,15 @@ class Step3Serializer(serializers.Serializer):
     total_amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
     registration_fee_paying = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
     consent_policy_version = serializers.CharField(max_length=20)
+    # Only required for a first-time identity that has no usable password yet —
+    # register_step3 enforces that, since whether it's actually needed depends on
+    # a DB lookup (has_usable_password) the serializer itself can't see.
+    password = serializers.CharField(write_only=True, required=False, allow_blank=True, min_length=8)
+    confirm_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
+
+    def validate(self, data):
+        password = data.get("password")
+        confirm_password = data.get("confirm_password")
+        if password and password != confirm_password:
+            raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        return data

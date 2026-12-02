@@ -6,7 +6,7 @@ from signin.services import (
 )
 from signin.exceptions import (
     UserNotFound, TermsNotAgreed, ProgramRequired, VerificationRequired, InvalidOTP, InvalidFeeAmounts,
-    RegistrationNotFound,
+    RegistrationNotFound, PasswordRequired,
 )
 from programs.models import BatchType, CampusCrewRegistration
 from courses.models import Course
@@ -194,7 +194,7 @@ class TestRegisterStep3(TestCase):
     def test_free_registration_skips_payment_and_auto_approves(self):
         result = register_step3(
             registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
-            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
+            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1", password="SecurePass123!",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
         self.assertEqual(reg.status, "Approved")
@@ -205,7 +205,7 @@ class TestRegisterStep3(TestCase):
     def test_paid_registration_creates_pending_payment(self):
         register_step3(
             registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("10000"),
-            registration_fee_paying=Decimal("2000"), consent_policy_version="2026.1",
+            registration_fee_paying=Decimal("2000"), consent_policy_version="2026.1", password="SecurePass123!",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
         self.assertEqual(reg.status, "Pending")
@@ -219,7 +219,7 @@ class TestRegisterStep3(TestCase):
     def test_crew_completion_backfills_campus_crew_entry(self):
         register_step3(
             registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
-            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
+            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1", password="SecurePass123!",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
         self.assertTrue(CampusCrewRegistration.objects.filter(student_registration=reg).exists())
@@ -227,11 +227,42 @@ class TestRegisterStep3(TestCase):
     def test_consent_recorded(self):
         register_step3(
             registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
-            registration_fee_paying=Decimal("0"), consent_policy_version="2026.3",
+            registration_fee_paying=Decimal("0"), consent_policy_version="2026.3", password="SecurePass123!",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
         self.assertIsNotNone(reg.consent_timestamp)
         self.assertEqual(reg.consent_policy_version, "2026.3")
+
+    def test_password_required_for_first_time_identity(self):
+        with self.assertRaises(PasswordRequired):
+            register_step3(
+                registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
+                registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
+            )
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.has_usable_password())
+
+    def test_password_actually_set_on_user(self):
+        register_step3(
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
+            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1", password="SecurePass123!",
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.has_usable_password())
+        self.assertTrue(self.user.check_password("SecurePass123!"))
+
+    def test_password_not_required_when_already_set(self):
+        """A returning student adding a second program already has a password from
+        their first registration — step3 shouldn't ask again."""
+        self.user.set_password("ExistingPass123!")
+        self.user.save()
+        result = register_step3(
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
+            registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
+        )
+        self.assertEqual(result["status"], "Approved")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("ExistingPass123!"))
 
     def test_wrong_email_cannot_finalize_someone_elses_registration(self):
         """IDOR guard: registration_id is a bare sequential PK, so the caller must
@@ -263,7 +294,7 @@ class TestRegisterStep3(TestCase):
             register_step3(
                 registration_id=result["registration_id"], email="paiduser@example.com",
                 total_amount=Decimal("0"), registration_fee_paying=Decimal("0"),
-                consent_policy_version="2026.1",
+                consent_policy_version="2026.1", password="SecurePass123!",
             )
         reg = StudentRegistration.objects.get(pk=result["registration_id"])
         self.assertEqual(reg.status, "Draft")

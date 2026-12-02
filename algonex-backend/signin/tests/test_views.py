@@ -180,11 +180,35 @@ class TestRegisterStep3View(TestCase):
             "total_amount": "0",
             "registration_fee_paying": "0",
             "consent_policy_version": "2026.1",
+            "password": "SecurePass123!",
+            "confirm_password": "SecurePass123!",
         })
         self.assertEqual(response.status_code, 200)
         data = response.json()["data"]
         self.assertEqual(data["status"], "Approved")
         self.assertTrue(data["student_id"])
+
+    def test_password_required_for_first_time_registration(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "fee@example.com",
+            "total_amount": "0",
+            "registration_fee_paying": "0",
+            "consent_policy_version": "2026.1",
+        })
+        self.assertEqual(response.status_code, 400)
+
+    def test_mismatched_passwords_rejected(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "fee@example.com",
+            "total_amount": "0",
+            "registration_fee_paying": "0",
+            "consent_policy_version": "2026.1",
+            "password": "SecurePass123!",
+            "confirm_password": "DifferentPass456!",
+        })
+        self.assertEqual(response.status_code, 400)
 
     def test_fee_exceeding_total_rejected(self):
         response = self.client.post("/api/v1/register/step3/", {

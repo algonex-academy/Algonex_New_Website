@@ -23,6 +23,8 @@ async function completeFreeRegistration(page, email) {
   await page.getByRole("button", { name: /Continue/ }).click();
 
   await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
+  await page.locator("#password").fill("SecurePass123!");
+  await page.locator("#confirm_password").fill("SecurePass123!");
   await page.locator("#consent_confirm").check();
   await page.getByRole("button", { name: /Complete Registration/ }).click();
   await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
