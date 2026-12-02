@@ -2,8 +2,11 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from .serializers import SigninProfileSerializer, Step1Serializer, Step2Serializer
-from .services import register_step1, register_step2
+from .serializers import (
+    SigninProfileSerializer, Step1Serializer, Step2Serializer, Step3Serializer,
+    RequestOTPSerializer, VerifyOTPSerializer,
+)
+from .services import register_step1, register_step2, register_step3, request_step1_otp, verify_step1_otp
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 import logging
@@ -27,7 +30,8 @@ class SigninFormView(APIView):
 
 
 class RegisterStep1View(APIView):
-    """POST /api/v1/register/step1/ — create or find user by email."""
+    """POST /api/v1/register/step1/ — create or find user by email. No password
+    is collected (TRD: auth is separate from registration)."""
     permission_classes = [AllowAny]
     throttle_scope = "registration"
 
@@ -37,15 +41,37 @@ class RegisterStep1View(APIView):
         result = register_step1(**serializer.validated_data)
 
         status_code = status.HTTP_201_CREATED if result.get("is_new") else status.HTTP_200_OK
-        data = {k: v for k, v in result.items()}
-        if result.get("has_password"):
-            data["message"] = "Account exists. Login to manage your data."
+        return Response({"status": "success", "data": result}, status=status_code)
 
-        return Response({"status": "success", "data": data}, status=status_code)
+
+class RequestOTPView(APIView):
+    """POST /api/v1/register/request-otp/ — send an ownership-verification code
+    when Step 1 found an existing identity with a prior registration."""
+    permission_classes = [AllowAny]
+    throttle_scope = "registration"
+
+    def post(self, request):
+        serializer = RequestOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_step1_otp(**serializer.validated_data)
+        return Response({"status": "success", "data": {"sent": True}})
+
+
+class VerifyOTPView(APIView):
+    """POST /api/v1/register/verify-otp/ — exchange a valid OTP for a short-lived
+    verification_token Step 2 needs to attach to an existing identity."""
+    permission_classes = [AllowAny]
+    throttle_scope = "registration"
+
+    def post(self, request):
+        serializer = VerifyOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        token = verify_step1_otp(**serializer.validated_data)
+        return Response({"status": "success", "data": {"verification_token": token}})
 
 
 class RegisterStep2View(APIView):
-    """POST /api/v1/register/step2/ — create or update registration profile."""
+    """POST /api/v1/register/step2/ — create or resume a draft registration."""
     permission_classes = [AllowAny]
     throttle_scope = "registration"
 
@@ -53,6 +79,19 @@ class RegisterStep2View(APIView):
         serializer = Step2Serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         result = register_step2(**serializer.validated_data)
+        return Response({"status": "success", "data": result}, status=status.HTTP_200_OK)
+
+
+class RegisterStep3View(APIView):
+    """POST /api/v1/register/step3/ — validated fee declaration, consent record,
+    and permanent Student ID issuance."""
+    permission_classes = [AllowAny]
+    throttle_scope = "registration"
+
+    def post(self, request):
+        serializer = Step3Serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = register_step3(**serializer.validated_data)
         return Response({"status": "success", "data": result}, status=status.HTTP_200_OK)
 
 
@@ -161,29 +200,38 @@ class StudentRegisterView(APIView):
                         role="student"
                     )
 
-                registration, created = StudentRegistration.objects.update_or_create(
-                    user=user,
-                    defaults={
-                        "student_id": student_id,
-                        "parent_phone": parent_phone or "",
-                        "dob": dob or "",
-                        "gender": gender or "",
-                        "city": city or "",
-                        "state": state or "",
-                        "college_name": college_name or "",
-                        "branch": branch or "",
-                        "current_year": current_year or "",
-                        "course_selected": course_selected or "",
-                        "batch_type": batch_type or "",
-                        "joining_date": joining_date or "",
-                        "total_fee": total_fee,
-                        "paid_fee": 0.0,
-                        "balance_fee": total_fee,
-                        "upi_transaction_id": upi_transaction_id,
-                        "photo": photo,
-                        "why_join": why_join
-                    }
-                )
+                # update_or_create(user=user, ...) would raise MultipleObjectsReturned
+                # now that a user can have more than one registration — look up the
+                # most recent one explicitly instead of relying on `user` as unique.
+                registration_defaults = {
+                    "student_id": student_id,
+                    "parent_phone": parent_phone or "",
+                    "dob": dob or "",
+                    "gender": gender or "",
+                    "city": city or "",
+                    "state": state or "",
+                    "college_name": college_name or "",
+                    "branch": branch or "",
+                    "current_year": current_year or "",
+                    "course_selected": course_selected or "",
+                    "batch_type": batch_type or "",
+                    "joining_date": joining_date or "",
+                    "total_fee": total_fee,
+                    "paid_fee": 0.0,
+                    "balance_fee": total_fee,
+                    "upi_transaction_id": upi_transaction_id,
+                    "photo": photo,
+                    "why_join": why_join,
+                }
+                registration = StudentRegistration.objects.filter(user=user).order_by("-registration_date").first()
+                if registration:
+                    for field, value in registration_defaults.items():
+                        setattr(registration, field, value)
+                    registration.save()
+                    created = False
+                else:
+                    registration = StudentRegistration.objects.create(user=user, **registration_defaults)
+                    created = True
 
                 Payment.objects.create(
                     student_registration=registration,
@@ -241,14 +289,13 @@ class PaymentSummaryView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        try:
-            registration = request.user.student_registration
-        except StudentRegistration.DoesNotExist:
+        registration = request.user.student_registrations.exclude(status="Draft").order_by("-registration_date").first()
+        if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},
                 status=status.HTTP_404_NOT_FOUND
             )
-            
+
         payments_qs = registration.payments.all()
         payments_data = []
         for p in payments_qs:
@@ -282,14 +329,13 @@ class SubmitPaymentView(APIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
-        try:
-            registration = request.user.student_registration
-        except StudentRegistration.DoesNotExist:
+        registration = request.user.student_registrations.exclude(status="Draft").order_by("-registration_date").first()
+        if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},
                 status=status.HTTP_404_NOT_FOUND
             )
-            
+
         amount = request.data.get("amount")
         upi_transaction_id = request.data.get("upiTransactionId") or request.data.get("upi_transaction_id")
         remarks = request.data.get("remarks", "")

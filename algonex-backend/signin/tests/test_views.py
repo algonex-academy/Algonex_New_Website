@@ -1,12 +1,14 @@
-from datetime import date, timedelta
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
-from programs.models import Program
+from programs.models import BatchType
+from courses.models import Course
 from signin.models import StudentRegistration, Payment
 
 
 User = get_user_model()
+
+STEP2_REQUIRED_FIELDS = {"dob": "2000-01-01", "parent_phone": "9999999999", "current_year": "3rd year"}
 
 
 class TestRegisterStep1View(TestCase):
@@ -24,8 +26,9 @@ class TestRegisterStep1View(TestCase):
         data = response.json()
         self.assertTrue(data["data"]["is_new"])
 
-    def test_existing_user_with_password(self):
-        User.objects.create_user(email="john@example.com", password="pass123", first_name="John", last_name="Doe")
+    def test_existing_user_with_prior_registration_requires_verification(self):
+        user = User.objects.create_user(email="john@example.com", password=None, first_name="John", last_name="Doe")
+        StudentRegistration.objects.create(user=user, student_id="26CREW120001")
         response = self.client.post("/api/v1/register/step1/", {
             "first_name": "John",
             "last_name": "Doe",
@@ -35,8 +38,7 @@ class TestRegisterStep1View(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()["data"]
         self.assertFalse(data["is_new"])
-        self.assertTrue(data["has_password"])
-        self.assertIn("message", data)
+        self.assertTrue(data["requires_verification"])
 
     def test_invalid_email_rejected(self):
         response = self.client.post("/api/v1/register/step1/", {
@@ -47,6 +49,41 @@ class TestRegisterStep1View(TestCase):
         })
         self.assertEqual(response.status_code, 400)
 
+    def test_no_password_field_accepted_in_schema(self):
+        response = self.client.post("/api/v1/register/step1/", {
+            "first_name": "John", "last_name": "Doe", "email": "nopass@example.com",
+            "phone": "9876543210", "password": "should-be-ignored",
+        })
+        self.assertEqual(response.status_code, 201)
+        user = User.objects.get(email="nopass@example.com")
+        self.assertFalse(user.has_usable_password())
+
+
+class TestOTPViews(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(email="otp@example.com", password=None, first_name="O", last_name="T")
+
+    def test_request_then_verify(self):
+        response = self.client.post("/api/v1/register/request-otp/", {"email": "otp@example.com"})
+        self.assertEqual(response.status_code, 200)
+
+        from accounts.models import RegistrationVerificationOTP
+        otp = RegistrationVerificationOTP.objects.filter(user=self.user).latest("created_at")
+
+        response = self.client.post(
+            "/api/v1/register/verify-otp/", {"email": "otp@example.com", "otp_code": otp.otp_code}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("verification_token", response.json()["data"])
+
+    def test_wrong_code_rejected(self):
+        self.client.post("/api/v1/register/request-otp/", {"email": "otp@example.com"})
+        response = self.client.post(
+            "/api/v1/register/verify-otp/", {"email": "otp@example.com", "otp_code": "000000"}
+        )
+        self.assertEqual(response.status_code, 400)
+
 
 class TestRegisterStep2View(TestCase):
     def setUp(self):
@@ -55,66 +92,119 @@ class TestRegisterStep2View(TestCase):
             email="john@example.com", password=None,
             first_name="John", last_name="Doe",
         )
+        self.spark = BatchType.objects.get(code="SPARK")
 
-    def test_creates_profile(self):
+    def _course(self):
+        instructor = User.objects.create_user(
+            email="instructor2@example.com", password="x", first_name="I", last_name="T", role="instructor"
+        )
+        return Course.objects.create(
+            name="SPARK Batch", description="d", duration="3 months", price=0,
+            is_published=True, instructor=instructor, batch_type=self.spark,
+        )
+
+    def test_creates_draft_registration(self):
+        course = self._course()
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
             "city": "Hyderabad",
-            "state": "Telangana",
-            "country": "India",
             "college": "JNTU",
             "branch": "CSE",
             "degree_level": "bachelors",
             "graduation_year": 2025,
-            "employment_status": "student",
-            "interest_category": "fellowship",
+            "batch_type_code": "SPARK",
+            "program_slug": course.slug,
+            "why_join": "Learn",
             "terms_agreed": True,
         })
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.json()["data"]["registered"])
+        self.assertIn("registration_id", response.json()["data"])
 
     def test_nonexistent_email_returns_404(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "nobody@example.com",
-            "city": "City", "state": "State",
+            "city": "City",
             "college": "College", "branch": "Branch",
             "degree_level": "bachelors", "graduation_year": 2025,
-            "employment_status": "student", "interest_category": "course",
+            "batch_type_code": "CREW",
+            "why_join": "Learn",
             "terms_agreed": True,
         })
         self.assertEqual(response.status_code, 404)
 
     def test_terms_not_agreed_returns_400(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
-            "city": "City", "state": "State",
+            "city": "City",
             "college": "College", "branch": "Branch",
             "degree_level": "bachelors", "graduation_year": 2025,
-            "employment_status": "student", "interest_category": "course",
+            "batch_type_code": "CREW",
+            "why_join": "Learn",
             "terms_agreed": False,
         })
         self.assertEqual(response.status_code, 400)
 
-    def test_with_program_slug(self):
-        program = Program.objects.create(
-            name="AI Fellowship", description="Test",
-            course_type="fellowship", duration="3 months", price=0,
-            location="Online", eligibility_criteria="Open",
-            application_deadline=date.today() + timedelta(days=30),
-            start_date=date.today() + timedelta(days=60),
-            end_date=date.today() + timedelta(days=150),
-            capacity=20, is_published=True,
-        )
+    def test_batch_type_needing_no_program_skips_requirement(self):
         response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
             "email": "john@example.com",
-            "city": "Hyderabad", "state": "Telangana",
+            "city": "Hyderabad",
             "college": "JNTU", "branch": "CSE",
-            "degree_level": "bachelors", "graduation_year": 2025,
-            "employment_status": "student", "interest_category": "fellowship",
-            "program_slug": program.slug,
+            "batch_type_code": "CREW",
+            "why_join": "Learn",
             "terms_agreed": True,
         })
         self.assertEqual(response.status_code, 200)
+
+
+class TestRegisterStep3View(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email="fee@example.com", password=None, first_name="Fee", last_name="Payer",
+        )
+        response = self.client.post("/api/v1/register/step2/", {
+            **STEP2_REQUIRED_FIELDS,
+            "email": "fee@example.com", "city": "Hyderabad", "college": "JNTU", "branch": "CSE",
+            "batch_type_code": "CREW", "why_join": "Learn", "terms_agreed": True,
+        })
+        self.registration_id = response.json()["data"]["registration_id"]
+
+    def test_free_registration_returns_student_id(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "fee@example.com",
+            "total_amount": "0",
+            "registration_fee_paying": "0",
+            "consent_policy_version": "2026.1",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["status"], "Approved")
+        self.assertTrue(data["student_id"])
+
+    def test_fee_exceeding_total_rejected(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "fee@example.com",
+            "total_amount": "1000",
+            "registration_fee_paying": "5000",
+            "consent_policy_version": "2026.1",
+        })
+        self.assertEqual(response.status_code, 400)
+
+    def test_wrong_email_rejected(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "someone-else@example.com",
+            "total_amount": "0",
+            "registration_fee_paying": "0",
+            "consent_policy_version": "2026.1",
+        })
+        self.assertEqual(response.status_code, 404)
 
 
 class TestStudentRegisterView(TestCase):

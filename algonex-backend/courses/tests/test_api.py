@@ -60,6 +60,23 @@ class TestCourseListAPI(CourseAPITestMixin, TestCase):
         response = self.client.get("/api/v1/courses/?level=beginner")
         self.assertEqual(response.status_code, 200)
 
+    def test_filter_by_batch_type(self):
+        from programs.models import BatchType
+        spark = BatchType.objects.get(code="SPARK")
+        self.course.batch_type = spark
+        self.course.save()
+        Course.objects.create(
+            instructor=self.instructor, name="No Batch Type", description="D",
+            duration="5 days", price="500.00", is_published=True,
+        )
+
+        response = self.client.get("/api/v1/courses/?batch_type=SPARK")
+        self.assertEqual(response.status_code, 200)
+        results = response.data["data"]["results"]
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["slug"], "test-course")
+        self.assertEqual(results[0]["batch_type"], "SPARK")
+
 
 class TestCourseDetailAPI(CourseAPITestMixin, TestCase):
     def test_get_course_detail(self):

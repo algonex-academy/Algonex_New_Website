@@ -89,6 +89,9 @@ class Course(TimestampMixin, SlugMixin, models.Model):
     end_date = models.DateField(null=True, blank=True)
     capacity = models.PositiveIntegerField(null=True, blank=True)
     is_featured = models.BooleanField(default=False, db_index=True)
+    batch_type = models.ForeignKey(
+        "programs.BatchType", on_delete=models.SET_NULL, null=True, blank=True, related_name="courses"
+    )
 
     class Meta:
         ordering = ["-created_at"]

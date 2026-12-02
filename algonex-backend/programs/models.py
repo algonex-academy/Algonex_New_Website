@@ -1,6 +1,43 @@
 from django.db import models
 from courses.models import Course
+from common.mixins import TimestampMixin
 
+
+class BatchType(TimestampMixin, models.Model):
+    """Admin-managed category (SPARK, CREW, ELITE, ...) used as the Student ID
+    code and to drive which fields registration Step 2 shows."""
+
+    code = models.CharField(max_length=20, unique=True, db_index=True)
+    display_name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    requires_program = models.BooleanField(
+        default=True,
+        help_text="If true, Step 2 shows a Program/Batch picker. If false (e.g. Campus Crew), "
+                   "Step 2 shows this batch type's own dedicated fields instead.",
+    )
+    is_active = models.BooleanField(default=True)
+    is_public = models.BooleanField(
+        default=True, help_text="Whether this appears in the public registration dropdown."
+    )
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "display_name"]
+
+    def save(self, *args, **kwargs):
+        self.code = self.code.upper().strip()
+        if self.pk:
+            old_code = BatchType.objects.filter(pk=self.pk).values_list("code", flat=True).first()
+            if old_code and old_code != self.code:
+                from signin.models import StudentIdSequence
+                if StudentIdSequence.objects.filter(batch_type_id=self.pk).exists():
+                    raise ValueError(
+                        "Cannot rename the code of a batch type that has already issued Student IDs."
+                    )
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.display_name
 
 
 class ProgramManager(Course._default_manager.__class__):
@@ -105,6 +142,11 @@ class CampusCrewRegistration(models.Model):
 
     reference_id = models.CharField(max_length=32, unique=True, db_index=True)
     registration_type = models.CharField(max_length=20, choices=REGISTRATION_TYPE_CHOICES, db_index=True)
+    student_registration = models.ForeignKey(
+        "signin.StudentRegistration", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="campus_crew_entries",
+        help_text="Set only for registration_type='student' entries created via the unified registration flow.",
+    )
 
     # Registrant info (shared)
     full_name = models.CharField(max_length=150)

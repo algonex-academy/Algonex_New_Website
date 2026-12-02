@@ -2,8 +2,18 @@ import { expect } from "@playwright/test";
 
 const DEFAULT_PASSWORD = "SecurePass123!";
 
+const API_BASE = process.env.VITE_API_URL || "http://localhost:8000/api/v1";
+
 /**
- * Register a new user via the /signup form.
+ * Register a new user via the auth API directly and seed the resulting JWTs
+ * into localStorage, then reload so the app picks up the session.
+ *
+ * /signup no longer serves a password-based signup form (it was
+ * intentionally repurposed to the program registration wizard — see
+ * App.jsx history, commit 19e20bf) so this can't drive that page's UI
+ * anymore; dj-rest-auth's register endpoint already returns access/refresh
+ * tokens directly (USE_JWT=True), which is what every other helper here
+ * reads from localStorage anyway.
  * Returns { email, password, firstName, lastName }.
  */
 export async function registerUser(page, options = {}) {
@@ -16,19 +26,34 @@ export async function registerUser(page, options = {}) {
 
   const email = `${prefix}_${Date.now()}@test.com`;
 
-  await page.goto("/signup");
-  await page.getByPlaceholder("First name").fill(firstName);
-  await page.getByPlaceholder("Last name").fill(lastName);
-  await page.getByPlaceholder("Email").fill(email);
-  await page.getByPlaceholder("Password", { exact: true }).fill(password);
-  await page.getByPlaceholder("Confirm password").fill(password);
-
-  await page.getByRole("button", { name: "Create Account" }).click();
-
-  // Wait for redirect — may go to "/" or stay if there's a toast
-  await page.waitForURL((url) => !url.pathname.includes("/signup"), {
-    timeout: 15000,
+  const response = await page.request.post(`${API_BASE}/auth/register/`, {
+    data: {
+      email,
+      password1: password,
+      password2: password,
+      first_name: firstName,
+      last_name: lastName,
+    },
   });
+  if (!response.ok()) {
+    throw new Error(`registerUser: register API failed (${response.status()}): ${await response.text()}`);
+  }
+  const { access, refresh } = await response.json();
+
+  await page.goto("/");
+  await page.evaluate(
+    ({ access, refresh }) => {
+      localStorage.setItem("access_token", access);
+      localStorage.setItem("refresh_token", refresh);
+    },
+    { access, refresh }
+  );
+  await page.reload();
+
+  // AuthContext fetches /auth/user/ asynchronously after the reload; the
+  // navbar only swaps to the avatar/dropdown once that resolves, so wait
+  // for it explicitly instead of racing ahead.
+  await expect(page.locator(".ant-avatar").first()).toBeVisible({ timeout: 10000 });
 
   return { email, password, firstName, lastName };
 }

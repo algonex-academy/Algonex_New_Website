@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from django.test import TestCase
 from django.contrib.auth import get_user_model
-from programs.models import Program
+from programs.models import Program, BatchType
 
 User = get_user_model()
 
@@ -65,3 +65,25 @@ class TestProgramModel(TestCase):
         p2 = _create_program(name="P2", is_featured=True, application_deadline=date.today() + timedelta(days=10))
         programs = list(Program.objects.all())
         self.assertEqual(programs[0], p2)  # featured first
+
+
+class TestBatchTypeModel(TestCase):
+    def test_code_is_uppercased_on_save(self):
+        bt = BatchType.objects.create(code="ztest", display_name="Z Test Type")
+        bt.refresh_from_db()
+        self.assertEqual(bt.code, "ZTEST")
+
+    def test_code_is_unique(self):
+        BatchType.objects.create(code="ZDUP", display_name="Z Dup")
+        with self.assertRaises(Exception):
+            BatchType.objects.create(code="ZDUP", display_name="Duplicate")
+
+    def test_str_representation(self):
+        bt = BatchType.objects.create(code="ZSTR", display_name="Z Str Type")
+        self.assertEqual(str(bt), "Z Str Type")
+
+    def test_seed_data_present(self):
+        codes = set(BatchType.objects.values_list("code", flat=True))
+        self.assertTrue(
+            {"SPARK", "CREW", "ELITE", "INTERN", "FELLOW", "PLACEMENT", "APPRENTICE", "RETURN"}.issubset(codes)
+        )

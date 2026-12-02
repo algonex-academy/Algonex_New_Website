@@ -1,62 +1,80 @@
 import { test, expect } from "@playwright/test";
-import { registerUser } from "../helpers/auth.helper.js";
+import { antMessage } from "../helpers/selectors.js";
 
-test.describe("Registration Step 2 Alert Banners", () => {
-  test("existing user with password shows warning alert", async ({ page }) => {
-    // Register a full account via /signup (has password)
-    const creds = await registerUser(page, { prefix: "auth_s2_pw" });
+async function completeFreeRegistration(page, email) {
+  await page.goto("/register");
+  await page.getByPlaceholder("First name").fill("Dup");
+  await page.getByPlaceholder("Last name").fill("Test");
+  await page.getByPlaceholder("you@example.com").fill(email);
+  await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByRole("heading", { name: "Program & Batch Details" })).toBeVisible({ timeout: 20000 });
 
-    // Now go to /register and use the same email
+  await page.locator("#dob").fill("2000-01-01");
+  await page.locator("#parent_phone").fill("9876500000");
+  await page.getByPlaceholder("Bangalore").fill("Hyderabad");
+  await page.getByPlaceholder("Indian Institute of Technology").fill("JNTU");
+  await page.getByPlaceholder("Computer Science").fill("CSE");
+  await page.getByPlaceholder(/3rd Year/).fill("3rd Year");
+  await page.locator("#batch_type_code").click();
+  await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
+  await page.locator("#why_join").fill("Learn.");
+  await page.locator("#terms_agreed").check();
+  await page.getByRole("button", { name: /Continue/ }).click();
+
+  await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
+  await page.locator("#consent_confirm").check();
+  await page.getByRole("button", { name: /Complete Registration/ }).click();
+  await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+}
+
+test.describe("Duplicate registration — OTP ownership verification", () => {
+  test("re-registering a completed email shows the OTP verification gate", async ({ page }) => {
+    const email = `dup_${Date.now()}@test.com`;
+    await completeFreeRegistration(page, email);
+
+    // Attempt a second registration with the same, now-registered email
     await page.goto("/register");
-    await page.getByPlaceholder("First name").fill("Alert");
-    await page.getByPlaceholder("Last name").fill("Test");
-    await page.getByPlaceholder("you@example.com").fill(creds.email);
-    await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
-    await page.getByRole("button", { name: /Continue/ }).click();
-
-    // Should show step 2 with warning alert
-    await expect(page.getByPlaceholder("Bangalore")).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("You already have an account with a password")).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText("sign in")).toBeVisible();
-  });
-
-  test("existing user without password shows info alert", async ({ page }) => {
-    // Register via /register (step 1 only, no password)
-    const email = `auth_s2_nopw_${Date.now()}@test.com`;
-    await page.goto("/register");
-    await page.getByPlaceholder("First name").fill("NoPw");
+    await page.getByPlaceholder("First name").fill("Dup");
     await page.getByPlaceholder("Last name").fill("Test");
     await page.getByPlaceholder("you@example.com").fill(email);
     await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
     await page.getByRole("button", { name: /Continue/ }).click();
-    await expect(page.getByPlaceholder("Bangalore")).toBeVisible({ timeout: 10000 });
 
-    // Go back and re-register with same email
+    await expect(page.getByRole("heading", { name: "Verify it's you" })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByPlaceholder("123456")).toBeVisible();
+
+    // Program & Batch Details must not be reachable without verifying
+    await expect(page.getByRole("heading", { name: "Program & Batch Details" })).toHaveCount(0);
+  });
+
+  test("wrong OTP code is rejected", async ({ page }) => {
+    const email = `dupwrong_${Date.now()}@test.com`;
+    await completeFreeRegistration(page, email);
+
     await page.goto("/register");
-    await page.getByPlaceholder("First name").fill("NoPw");
+    await page.getByPlaceholder("First name").fill("Dup");
     await page.getByPlaceholder("Last name").fill("Test");
     await page.getByPlaceholder("you@example.com").fill(email);
     await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
     await page.getByRole("button", { name: /Continue/ }).click();
+    await expect(page.getByPlaceholder("123456")).toBeVisible({ timeout: 20000 });
 
-    await expect(page.getByPlaceholder("Bangalore")).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("Welcome back! We found your email")).toBeVisible({ timeout: 5000 });
+    await page.getByPlaceholder("123456").fill("000000");
+    await page.getByRole("button", { name: /Verify & Continue/ }).click();
+    await expect(page.locator(antMessage)).toBeVisible({ timeout: 20000 });
   });
 
-  test("alert sign-in link navigates to /signin", async ({ page }) => {
-    const creds = await registerUser(page, { prefix: "auth_s2_link" });
-
+  test("a brand-new email does not trigger the OTP gate", async ({ page }) => {
+    const email = `fresh_${Date.now()}@test.com`;
     await page.goto("/register");
-    await page.getByPlaceholder("First name").fill("Link");
-    await page.getByPlaceholder("Last name").fill("Test");
-    await page.getByPlaceholder("you@example.com").fill(creds.email);
+    await page.getByPlaceholder("First name").fill("Fresh");
+    await page.getByPlaceholder("Last name").fill("User");
+    await page.getByPlaceholder("you@example.com").fill(email);
     await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
     await page.getByRole("button", { name: /Continue/ }).click();
 
-    await expect(page.getByText("You already have an account with a password")).toBeVisible({ timeout: 10000 });
-
-    // Click the sign in link within the alert
-    await page.locator(".ant-alert").getByText("sign in").click();
-    await page.waitForURL(/signin/);
+    await expect(page.getByRole("heading", { name: "Program & Batch Details" })).toBeVisible({ timeout: 20000 });
   });
 });

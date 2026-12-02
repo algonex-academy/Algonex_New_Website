@@ -2,9 +2,25 @@ from datetime import date, timedelta
 from django.test import TestCase
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
-from programs.models import Program
+from programs.models import Program, BatchType
 
 User = get_user_model()
+
+
+class TestBatchTypeListView(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_lists_only_active_public_batch_types(self):
+        BatchType.objects.create(code="ZHIDDEN", display_name="Hidden", is_public=False)
+        BatchType.objects.create(code="ZINACTIVE", display_name="Inactive", is_active=False)
+        response = self.client.get("/api/v1/programs/batch-types/")
+        self.assertEqual(response.status_code, 200)
+        codes = {row["code"] for row in response.json()}
+        self.assertIn("SPARK", codes)
+        self.assertIn("CREW", codes)
+        self.assertNotIn("ZHIDDEN", codes)
+        self.assertNotIn("ZINACTIVE", codes)
 
 
 def _create_program(**kwargs):
