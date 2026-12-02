@@ -91,7 +91,9 @@ class RegisterStep3View(APIView):
     def post(self, request):
         serializer = Step3Serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        result = register_step3(**serializer.validated_data)
+        data = dict(serializer.validated_data)
+        data.pop("confirm_password", None)  # serializer-only match check, not a service param
+        result = register_step3(**data)
         return Response({"status": "success", "data": result}, status=status.HTTP_200_OK)
 
 

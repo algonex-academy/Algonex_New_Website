@@ -115,6 +115,8 @@ test.describe("3-Step Registration Wizard", () => {
 
     await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
     await expect(page.getByText("This program has no fee")).toBeVisible();
+    await page.locator("#password").fill("SecurePass123!");
+    await page.locator("#confirm_password").fill("SecurePass123!");
     await page.locator("#consent_confirm").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
 
@@ -144,12 +146,46 @@ test.describe("3-Step Registration Wizard", () => {
     await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
     await page.locator("#total_amount").fill("1000");
     await page.locator("#registration_fee_paying").fill("5000");
+    await page.locator("#password").fill("SecurePass123!");
+    await page.locator("#confirm_password").fill("SecurePass123!");
     await page.locator("#consent_confirm").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Cannot exceed the total amount")).toBeVisible();
   });
 
-  test("success screen: 'Set Up Password' → /signin", async ({ page }) => {
+  test("step 3 requires a password for a first-time identity", async ({ page }) => {
+    await fillStep1(page, { firstName: "PwReqTest", email: `pwreq_${Date.now()}@test.com` });
+    await fillStep2Academic(page);
+    await page.locator("#batch_type_code").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
+    await page.locator("#why_join").fill("Learn.");
+    await page.locator("#terms_agreed").check();
+    await page.getByRole("button", { name: /Continue/ }).click();
+
+    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
+    await page.locator("#consent_confirm").check();
+    await page.getByRole("button", { name: /Complete Registration/ }).click();
+    await expect(page.getByText("Please enter a password")).toBeVisible();
+  });
+
+  test("step 3 rejects mismatched password confirmation", async ({ page }) => {
+    await fillStep1(page, { firstName: "PwMismatch", email: `pwmismatch_${Date.now()}@test.com` });
+    await fillStep2Academic(page);
+    await page.locator("#batch_type_code").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
+    await page.locator("#why_join").fill("Learn.");
+    await page.locator("#terms_agreed").check();
+    await page.getByRole("button", { name: /Continue/ }).click();
+
+    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
+    await page.locator("#password").fill("SecurePass123!");
+    await page.locator("#confirm_password").fill("DifferentPass456!");
+    await page.locator("#consent_confirm").check();
+    await page.getByRole("button", { name: /Complete Registration/ }).click();
+    await expect(page.getByText("Passwords do not match")).toBeVisible();
+  });
+
+  test("success screen: 'Sign In' → /signin", async ({ page }) => {
     await fillStep1(page, { firstName: "PwTest", email: `pw_${Date.now()}@test.com` });
     await fillStep2Academic(page);
     await page.locator("#batch_type_code").click();
@@ -157,11 +193,14 @@ test.describe("3-Step Registration Wizard", () => {
     await page.locator("#why_join").fill("Learn.");
     await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Continue/ }).click();
+    await page.locator("#password").fill("SecurePass123!");
+    await page.locator("#confirm_password").fill("SecurePass123!");
     await page.locator("#consent_confirm").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
 
-    await page.getByRole("button", { name: /Set Up Password/ }).click();
+    const successCard = page.locator(".ant-card").filter({ hasText: "Registration Complete!" });
+    await successCard.getByRole("button", { name: "Sign In" }).click();
     await page.waitForURL(/signin/);
   });
 
