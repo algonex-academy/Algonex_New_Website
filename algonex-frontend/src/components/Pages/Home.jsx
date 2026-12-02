@@ -587,7 +587,10 @@ const ArrowButton = ({ direction, onClick }) => (
 );
 
 export default function Home() {
-  const trendingCourses = STACKS.filter((c) => c.isTrending).slice(0, 4);
+  const [trendingCourses, setTrendingCourses] = useState(
+    STACKS.filter((c) => c.isTrending).slice(0, 4)
+  );
+  const [usingApiTrending, setUsingApiTrending] = useState(false);
   const carouselRef = useRef(null);
 
   const pauseCarousel = useCallback(() => {
@@ -619,6 +622,25 @@ export default function Home() {
         const results = res.data?.data?.results || res.data?.results || [];
         const trending = results.find((c) => c.is_trending) || results[0];
         if (trending) setHeroData((prev) => ({ ...prev, course: trending }));
+      })
+      .catch(() => {});
+
+    coursesAPI.list({ is_trending: true })
+      .then((res) => {
+        const results = res.data?.data?.results || res.data?.results || [];
+        if (results.length > 0) {
+          // CourseListSerializer exposes student_count/average_rating/review_count
+          // and no modules field (that's detail-only) — map to the shape CourseCard expects.
+          setTrendingCourses(
+            results.slice(0, 4).map((c) => ({
+              ...c,
+              students: c.student_count,
+              rating: c.average_rating,
+              reviews: c.review_count,
+            }))
+          );
+          setUsingApiTrending(true);
+        }
       })
       .catch(() => {});
 
@@ -682,7 +704,7 @@ export default function Home() {
           <Row gutter={[24, 24]}>
             {trendingCourses.map((course) => (
               <Col key={course.id} xs={24} sm={12} lg={6}>
-                <CourseCard course={course} />
+                <CourseCard course={course} useSlug={usingApiTrending} />
               </Col>
             ))}
           </Row>
