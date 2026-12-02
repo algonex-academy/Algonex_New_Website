@@ -629,7 +629,16 @@ export default function Home() {
       .then((res) => {
         const results = res.data?.data?.results || res.data?.results || [];
         if (results.length > 0) {
-          setTrendingCourses(results.slice(0, 4));
+          // CourseListSerializer exposes student_count/average_rating/review_count
+          // and no modules field (that's detail-only) — map to the shape CourseCard expects.
+          setTrendingCourses(
+            results.slice(0, 4).map((c) => ({
+              ...c,
+              students: c.student_count,
+              rating: c.average_rating,
+              reviews: c.review_count,
+            }))
+          );
           setUsingApiTrending(true);
         }
       })
