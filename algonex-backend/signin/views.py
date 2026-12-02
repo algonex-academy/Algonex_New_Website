@@ -241,14 +241,13 @@ class PaymentSummaryView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        try:
-            registration = request.user.student_registration
-        except StudentRegistration.DoesNotExist:
+        registration = request.user.student_registrations.order_by("-registration_date").first()
+        if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},
                 status=status.HTTP_404_NOT_FOUND
             )
-            
+
         payments_qs = registration.payments.all()
         payments_data = []
         for p in payments_qs:
@@ -282,14 +281,13 @@ class SubmitPaymentView(APIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
-        try:
-            registration = request.user.student_registration
-        except StudentRegistration.DoesNotExist:
+        registration = request.user.student_registrations.order_by("-registration_date").first()
+        if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},
                 status=status.HTTP_404_NOT_FOUND
             )
-            
+
         amount = request.data.get("amount")
         upi_transaction_id = request.data.get("upiTransactionId") or request.data.get("upi_transaction_id")
         remarks = request.data.get("remarks", "")

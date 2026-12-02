@@ -2,8 +2,15 @@ from import_export.admin import ImportExportModelAdmin
 from django.contrib import admin
 from unfold.admin import ModelAdmin
 from common.admin import MediaInline
-from programs.models import Program, CampusCrewRegistration
+from programs.models import Program, CampusCrewRegistration, BatchType
 
+
+
+@admin.register(BatchType)
+class BatchTypeAdmin(ModelAdmin):
+    list_display = ["code", "display_name", "requires_program", "is_active", "is_public", "order"]
+    list_editable = ["is_active", "is_public", "order"]
+    search_fields = ["code", "display_name"]
 
 
 @admin.register(Program)

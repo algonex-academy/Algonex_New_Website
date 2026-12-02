@@ -6,15 +6,41 @@ from common.mixins import TimestampMixin
 
 
 
+class StudentIdSequence(models.Model):
+    """Monthly, per-batch-type atomic counter backing permanent Student IDs."""
+
+    year = models.PositiveSmallIntegerField()
+    month = models.PositiveSmallIntegerField()
+    batch_type = models.ForeignKey(
+        "programs.BatchType", on_delete=models.PROTECT, related_name="id_sequences"
+    )
+    last_number = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("year", "month", "batch_type")
+
+    def __str__(self):
+        return f"{self.year}-{self.month:02d}-{self.batch_type.code}: {self.last_number}"
+
+
 class StudentRegistration(models.Model):
-    user = models.OneToOneField(
+    user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="student_registration",
+        related_name="student_registrations",
         null=True, blank=True
     )
-    student_id = models.CharField(max_length=50, unique=True, blank=True, null=True)
+    # Not DB-unique: the same permanent Student ID intentionally repeats across a
+    # student's multiple registrations (TRD: one student, many registrations, one ID).
+    # Global uniqueness of newly-minted IDs is guaranteed by the atomic sequence
+    # generator (signin.id_generation); reuse only ever pulls the same user's own ID.
+    student_id = models.CharField(max_length=50, db_index=True, blank=True, null=True)
     crue_id = models.CharField(max_length=50, unique=True, blank=True, null=True)
+    batch_type_ref = models.ForeignKey(
+        "programs.BatchType", on_delete=models.PROTECT, null=True, blank=True, related_name="registrations"
+    )
+    consent_timestamp = models.DateTimeField(null=True, blank=True)
+    consent_policy_version = models.CharField(max_length=20, blank=True)
     parent_phone = models.CharField(max_length=20, blank=True)
     
     # Personal details
@@ -95,6 +121,11 @@ class StudentRegistration(models.Model):
             orig = StudentRegistration.objects.filter(pk=self.pk).first()
             if orig:
                 old_status = orig.status
+
+        # Mirror the new admin-managed batch type into the legacy free-text field so
+        # existing admin list_display / email templates keep working unchanged.
+        if self.batch_type_ref_id and not self.batch_type:
+            self.batch_type = self.batch_type_ref.display_name
 
         # If status is approved/active and IDs are missing, generate Student ID (P2608I0014) and CRUE ID (ACC26080001)
         if self.status in ["Approved", "Active"]:
