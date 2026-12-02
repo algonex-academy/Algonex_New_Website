@@ -177,6 +177,7 @@ export default function RegisterPage() {
     try {
       const payload = {
         registration_id: registrationId,
+        email: step1Data.email,
         total_amount: requiresFeeStep ? values.total_amount : 0,
         registration_fee_paying: requiresFeeStep ? values.registration_fee_paying : 0,
         consent_policy_version: CONSENT_POLICY_VERSION,

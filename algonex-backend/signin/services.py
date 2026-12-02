@@ -25,7 +25,7 @@ def register_step1(*, first_name, last_name, email, phone):
         user = User.objects.get(email=email)
         return {
             "is_new": False,
-            "requires_verification": user.student_registrations.exists(),
+            "requires_verification": user.student_registrations.exclude(status="Draft").exists(),
         }
     except User.DoesNotExist:
         pass
@@ -147,20 +147,40 @@ def register_step2(*, email, batch_type_code, terms_agreed, why_join, verificati
     return {"registration_id": reg.id, "requires_fee_step": bool(program and program.price)}
 
 
-def register_step3(*, registration_id, total_amount, registration_fee_paying, consent_policy_version):
+def register_step3(*, registration_id, email, total_amount, registration_fee_paying, consent_policy_version):
     if total_amount < 0 or registration_fee_paying < 0:
         raise InvalidFeeAmounts("Amounts cannot be negative.")
     if registration_fee_paying > total_amount:
         raise InvalidFeeAmounts("Registration fee paying cannot exceed the total amount.")
 
-    try:
-        reg = StudentRegistration.objects.select_related("batch_type_ref", "user").get(
-            pk=registration_id, status="Draft"
-        )
-    except StudentRegistration.DoesNotExist:
-        raise RegistrationNotFound()
+    email = email.strip().lower()
 
     with transaction.atomic():
+        try:
+            # select_for_update + re-check status inside the lock: without this, two
+            # concurrent submits for the same Draft (double-click, client retry) could
+            # both pass the status check and each mint a different permanent Student ID.
+            reg = (
+                StudentRegistration.objects.select_for_update()
+                .select_related("batch_type_ref", "user", "course")
+                .get(pk=registration_id, status="Draft")
+            )
+        except StudentRegistration.DoesNotExist:
+            raise RegistrationNotFound()
+
+        # registration_id is a bare sequential PK — without this check, anyone could
+        # finalize another user's Draft registration (IDOR): mint their Student ID,
+        # record consent they never gave, and set arbitrary fee amounts. Same error
+        # as "not found" either way, so this doesn't become an email-enumeration oracle.
+        if reg.user.email != email:
+            raise RegistrationNotFound()
+
+        # A program's real price is never client-trusted: otherwise anyone could claim
+        # total_amount=0 on a paid program to skip payment review and get auto-approved.
+        program_price = reg.course.price if reg.course_id else 0
+        if program_price and total_amount <= 0:
+            raise InvalidFeeAmounts("This program has a fee — total amount must be greater than zero.")
+
         reg.student_id = get_or_assign_permanent_student_id(reg.user, reg.batch_type_ref)
         reg.total_fee = total_amount
         reg.consent_timestamp = timezone.now()

@@ -6,6 +6,7 @@ from signin.services import (
 )
 from signin.exceptions import (
     UserNotFound, TermsNotAgreed, ProgramRequired, VerificationRequired, InvalidOTP, InvalidFeeAmounts,
+    RegistrationNotFound,
 )
 from programs.models import BatchType, CampusCrewRegistration
 from courses.models import Course
@@ -179,20 +180,20 @@ class TestRegisterStep3(TestCase):
     def test_fee_cannot_exceed_total(self):
         with self.assertRaises(InvalidFeeAmounts):
             register_step3(
-                registration_id=self.registration_id, total_amount=Decimal("5000"),
+                registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("5000"),
                 registration_fee_paying=Decimal("9000"), consent_policy_version="2026.1",
             )
 
     def test_negative_amount_rejected(self):
         with self.assertRaises(InvalidFeeAmounts):
             register_step3(
-                registration_id=self.registration_id, total_amount=Decimal("-1"),
+                registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("-1"),
                 registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
             )
 
     def test_free_registration_skips_payment_and_auto_approves(self):
         result = register_step3(
-            registration_id=self.registration_id, total_amount=Decimal("0"),
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
             registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
@@ -203,7 +204,7 @@ class TestRegisterStep3(TestCase):
 
     def test_paid_registration_creates_pending_payment(self):
         register_step3(
-            registration_id=self.registration_id, total_amount=Decimal("10000"),
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("10000"),
             registration_fee_paying=Decimal("2000"), consent_policy_version="2026.1",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
@@ -217,7 +218,7 @@ class TestRegisterStep3(TestCase):
 
     def test_crew_completion_backfills_campus_crew_entry(self):
         register_step3(
-            registration_id=self.registration_id, total_amount=Decimal("0"),
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
             registration_fee_paying=Decimal("0"), consent_policy_version="2026.1",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
@@ -225,9 +226,45 @@ class TestRegisterStep3(TestCase):
 
     def test_consent_recorded(self):
         register_step3(
-            registration_id=self.registration_id, total_amount=Decimal("0"),
+            registration_id=self.registration_id, email="fee@example.com", total_amount=Decimal("0"),
             registration_fee_paying=Decimal("0"), consent_policy_version="2026.3",
         )
         reg = StudentRegistration.objects.get(pk=self.registration_id)
         self.assertIsNotNone(reg.consent_timestamp)
         self.assertEqual(reg.consent_policy_version, "2026.3")
+
+    def test_wrong_email_cannot_finalize_someone_elses_registration(self):
+        """IDOR guard: registration_id is a bare sequential PK, so the caller must
+        also prove they're the registration's own user via email."""
+        with self.assertRaises(RegistrationNotFound):
+            register_step3(
+                registration_id=self.registration_id, email="attacker@example.com",
+                total_amount=Decimal("0"), registration_fee_paying=Decimal("0"),
+                consent_policy_version="2026.1",
+            )
+        reg = StudentRegistration.objects.get(pk=self.registration_id)
+        self.assertEqual(reg.status, "Draft")
+        self.assertIsNone(reg.student_id)
+
+    def test_paid_program_cannot_be_finalized_as_free(self):
+        """A program's real price is never client-trusted — total_amount=0 can't be
+        used to skip payment review on a program that actually costs money."""
+        spark = BatchType.objects.get(code="SPARK")
+        course = _create_course(spark, price=Decimal("50000"))
+        user = User.objects.create_user(
+            email="paiduser@example.com", password=None, first_name="Paid", last_name="User",
+        )
+        result = register_step2(
+            email="paiduser@example.com", dob="2000-01-01", parent_phone="9999999999",
+            city="Hyderabad", college="JNTU", branch="CSE", current_year="3rd year",
+            batch_type_code="SPARK", program_slug=course.slug, why_join="Learn", terms_agreed=True,
+        )
+        with self.assertRaises(InvalidFeeAmounts):
+            register_step3(
+                registration_id=result["registration_id"], email="paiduser@example.com",
+                total_amount=Decimal("0"), registration_fee_paying=Decimal("0"),
+                consent_policy_version="2026.1",
+            )
+        reg = StudentRegistration.objects.get(pk=result["registration_id"])
+        self.assertEqual(reg.status, "Draft")
+        self.assertIsNone(reg.student_id)

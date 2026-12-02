@@ -65,6 +65,7 @@ class Step2Serializer(serializers.Serializer):
 
 class Step3Serializer(serializers.Serializer):
     registration_id = serializers.IntegerField()
+    email = serializers.EmailField()
     total_amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
     registration_fee_paying = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0)
     consent_policy_version = serializers.CharField(max_length=20)

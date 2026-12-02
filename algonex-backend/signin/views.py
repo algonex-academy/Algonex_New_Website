@@ -200,29 +200,38 @@ class StudentRegisterView(APIView):
                         role="student"
                     )
 
-                registration, created = StudentRegistration.objects.update_or_create(
-                    user=user,
-                    defaults={
-                        "student_id": student_id,
-                        "parent_phone": parent_phone or "",
-                        "dob": dob or "",
-                        "gender": gender or "",
-                        "city": city or "",
-                        "state": state or "",
-                        "college_name": college_name or "",
-                        "branch": branch or "",
-                        "current_year": current_year or "",
-                        "course_selected": course_selected or "",
-                        "batch_type": batch_type or "",
-                        "joining_date": joining_date or "",
-                        "total_fee": total_fee,
-                        "paid_fee": 0.0,
-                        "balance_fee": total_fee,
-                        "upi_transaction_id": upi_transaction_id,
-                        "photo": photo,
-                        "why_join": why_join
-                    }
-                )
+                # update_or_create(user=user, ...) would raise MultipleObjectsReturned
+                # now that a user can have more than one registration — look up the
+                # most recent one explicitly instead of relying on `user` as unique.
+                registration_defaults = {
+                    "student_id": student_id,
+                    "parent_phone": parent_phone or "",
+                    "dob": dob or "",
+                    "gender": gender or "",
+                    "city": city or "",
+                    "state": state or "",
+                    "college_name": college_name or "",
+                    "branch": branch or "",
+                    "current_year": current_year or "",
+                    "course_selected": course_selected or "",
+                    "batch_type": batch_type or "",
+                    "joining_date": joining_date or "",
+                    "total_fee": total_fee,
+                    "paid_fee": 0.0,
+                    "balance_fee": total_fee,
+                    "upi_transaction_id": upi_transaction_id,
+                    "photo": photo,
+                    "why_join": why_join,
+                }
+                registration = StudentRegistration.objects.filter(user=user).order_by("-registration_date").first()
+                if registration:
+                    for field, value in registration_defaults.items():
+                        setattr(registration, field, value)
+                    registration.save()
+                    created = False
+                else:
+                    registration = StudentRegistration.objects.create(user=user, **registration_defaults)
+                    created = True
 
                 Payment.objects.create(
                     student_registration=registration,
@@ -280,7 +289,7 @@ class PaymentSummaryView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        registration = request.user.student_registrations.order_by("-registration_date").first()
+        registration = request.user.student_registrations.exclude(status="Draft").order_by("-registration_date").first()
         if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},
@@ -320,7 +329,7 @@ class SubmitPaymentView(APIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
-        registration = request.user.student_registrations.order_by("-registration_date").first()
+        registration = request.user.student_registrations.exclude(status="Draft").order_by("-registration_date").first()
         if registration is None:
             return Response(
                 {"error": "No student registration found for this account."},

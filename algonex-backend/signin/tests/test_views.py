@@ -176,6 +176,7 @@ class TestRegisterStep3View(TestCase):
     def test_free_registration_returns_student_id(self):
         response = self.client.post("/api/v1/register/step3/", {
             "registration_id": self.registration_id,
+            "email": "fee@example.com",
             "total_amount": "0",
             "registration_fee_paying": "0",
             "consent_policy_version": "2026.1",
@@ -188,11 +189,22 @@ class TestRegisterStep3View(TestCase):
     def test_fee_exceeding_total_rejected(self):
         response = self.client.post("/api/v1/register/step3/", {
             "registration_id": self.registration_id,
+            "email": "fee@example.com",
             "total_amount": "1000",
             "registration_fee_paying": "5000",
             "consent_policy_version": "2026.1",
         })
         self.assertEqual(response.status_code, 400)
+
+    def test_wrong_email_rejected(self):
+        response = self.client.post("/api/v1/register/step3/", {
+            "registration_id": self.registration_id,
+            "email": "someone-else@example.com",
+            "total_amount": "0",
+            "registration_fee_paying": "0",
+            "consent_policy_version": "2026.1",
+        })
+        self.assertEqual(response.status_code, 404)
 
 
 class TestStudentRegisterView(TestCase):
