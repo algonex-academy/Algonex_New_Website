@@ -142,6 +142,11 @@ class CampusCrewRegistration(models.Model):
 
     reference_id = models.CharField(max_length=32, unique=True, db_index=True)
     registration_type = models.CharField(max_length=20, choices=REGISTRATION_TYPE_CHOICES, db_index=True)
+    student_registration = models.ForeignKey(
+        "signin.StudentRegistration", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="campus_crew_entries",
+        help_text="Set only for registration_type='student' entries created via the unified registration flow.",
+    )
 
     # Registrant info (shared)
     full_name = models.CharField(max_length=150)

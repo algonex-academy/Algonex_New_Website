@@ -1,6 +1,11 @@
 from rest_framework import serializers
-from .models import Program, CampusCrewRegistration
+from .models import Program, CampusCrewRegistration, BatchType
 
+
+class BatchTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BatchType
+        fields = ["code", "display_name", "description", "requires_program"]
 
 
 class ProgramListSerializer(serializers.ModelSerializer):
