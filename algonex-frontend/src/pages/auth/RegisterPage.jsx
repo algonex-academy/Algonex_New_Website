@@ -11,6 +11,7 @@ import {
 } from "@ant-design/icons";
 import { registrationAPI } from "../../api/registration";
 import { programsAPI } from "../../api/programs";
+import { coursesAPI } from "../../api/courses";
 
 const CONSENT_POLICY_VERSION = "2026.04";
 
@@ -70,9 +71,9 @@ export default function RegisterPage() {
   // Arriving from a program's own page: preselect its batch type + program.
   useEffect(() => {
     if (programSlug) {
-      programsAPI.detail(programSlug).then((res) => {
+      coursesAPI.detail(programSlug).then((res) => {
         const data = res.data?.data || res.data;
-        setProgramName(data?.title);
+        setProgramName(data?.name);
         if (data?.batch_type) {
           step2Form.setFieldValue("batch_type_code", data.batch_type);
           step2Form.setFieldValue("program_slug", programSlug);
@@ -92,7 +93,7 @@ export default function RegisterPage() {
     setPrograms([]);
     if (bt?.requires_program) {
       setProgramsLoading(true);
-      programsAPI.list({ batch_type: code }).then((res) => {
+      coursesAPI.list({ batch_type: code }).then((res) => {
         const results = res.data?.data?.results || res.data?.results || res.data?.data || res.data || [];
         setPrograms(Array.isArray(results) ? results : []);
       }).catch(() => setPrograms([])).finally(() => setProgramsLoading(false));
@@ -452,7 +453,7 @@ export default function RegisterPage() {
                   <Select
                     placeholder="Select a program"
                     loading={programsLoading}
-                    options={programs.map((p) => ({ value: p.slug, label: p.title }))}
+                    options={programs.map((p) => ({ value: p.slug, label: p.name }))}
                   />
                 </Form.Item>
               )}
