@@ -160,11 +160,15 @@ def register_step3(*, registration_id, email, total_amount, registration_fee_pay
             # select_for_update + re-check status inside the lock: without this, two
             # concurrent submits for the same Draft (double-click, client retry) could
             # both pass the status check and each mint a different permanent Student ID.
-            reg = (
-                StudentRegistration.objects.select_for_update()
-                .select_related("batch_type_ref", "user", "course")
-                .get(pk=registration_id, status="Draft")
-            )
+            #
+            # No select_related here: user/batch_type_ref/course are all nullable FKs,
+            # and PostgreSQL rejects SELECT ... FOR UPDATE combined with a LEFT OUTER
+            # JOIN on the nullable side ("FOR UPDATE cannot be applied to the nullable
+            # side of an outer join") — SQLite doesn't enforce this, so it only ever
+            # surfaced against real Postgres. The related objects below are fetched
+            # with their own plain (non-locking) queries instead, still inside this
+            # same transaction.
+            reg = StudentRegistration.objects.select_for_update().get(pk=registration_id, status="Draft")
         except StudentRegistration.DoesNotExist:
             raise RegistrationNotFound()
 
