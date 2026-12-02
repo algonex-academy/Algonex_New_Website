@@ -71,6 +71,7 @@ class CourseListSerializer(serializers.ModelSerializer):
     average_rating = serializers.FloatField(read_only=True)
     review_count = serializers.IntegerField(read_only=True)
     media = MediaSerializer(many=True, read_only=True)
+    batch_type = serializers.CharField(source="batch_type.code", read_only=True, default=None)
 
     class Meta:
         model = Course
@@ -78,7 +79,7 @@ class CourseListSerializer(serializers.ModelSerializer):
             "id", "name", "slug", "description", "image", "level",
             "duration", "price", "discount", "is_trending",
             "instructor", "skills", "student_count",
-            "average_rating", "review_count", "media",
+            "average_rating", "review_count", "media", "batch_type",
         ]
 
 
@@ -95,6 +96,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
     average_rating = serializers.FloatField(read_only=True)
     review_count = serializers.IntegerField(read_only=True)
     is_enrolled = serializers.SerializerMethodField()
+    batch_type = serializers.CharField(source="batch_type.code", read_only=True, default=None)
 
     class Meta:
         model = Course
@@ -104,7 +106,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
             "is_trending", "is_published", "instructor", "skills",
             "modules", "faqs", "testimonials", "reviews", "media",
             "student_count", "average_rating", "review_count", "is_enrolled",
-            "created_at", "updated_at",
+            "created_at", "updated_at", "batch_type",
         ]
 
     def get_modules(self, obj):

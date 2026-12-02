@@ -2,13 +2,13 @@ import uuid
 import secrets
 from django.conf import settings
 from django.core.mail import send_mail
-from rest_framework import status
+from rest_framework import status, generics
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, AllowAny
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from programs.models import Program, CampusCrewRegistration
+from programs.models import Program, CampusCrewRegistration, BatchType
 
 from .serializers import (
     ProgramListSerializer,
@@ -17,6 +17,7 @@ from .serializers import (
     CampusCrewStudentSerializer,
     CampusCrewCollegeSerializer,
     CampusCrewAdminSerializer,
+    BatchTypeSerializer,
 )
 from .filters import ProgramFilter
 from .selectors import get_published_programs, get_program_detail
@@ -28,6 +29,14 @@ def generate_opaque_ref_id(prefix):
     # Generates non-sequential opaque reference ID: ACC-S-XXXXXX or ACC-C-XXXXXX
     token = secrets.token_hex(4).upper()
     return f"{prefix}-{token}"
+
+
+class BatchTypeListView(generics.ListAPIView):
+    """GET /api/v1/programs/batch-types/ — public, admin-managed registration categories."""
+    permission_classes = [AllowAny]
+    serializer_class = BatchTypeSerializer
+    queryset = BatchType.objects.filter(is_active=True, is_public=True)
+    pagination_class = None
 
 
 class CampusCrewRegisterView(APIView):

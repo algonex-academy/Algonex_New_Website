@@ -28,7 +28,8 @@ class StudentRegistrationResource(resources.ModelResource):
             "current_year", "employment_status", "years_of_experience",
             "course_selected", "terms_agreed", "batch_type", "joining_date",
             "photo", "registration_date", "status", "total_fee", "paid_fee",
-            "balance_fee", "upi_transaction_id", "why_join"
+            "balance_fee", "upi_transaction_id", "why_join",
+            "consent_timestamp", "consent_policy_version",
         )
 
     def before_import_row(self, row, **kwargs):
@@ -91,13 +92,14 @@ class PaymentInline(TabularInline):
 @admin.register(StudentRegistration)
 class StudentRegistrationAdmin(ImportExportModelAdmin, ModelAdmin):
     resource_classes = [StudentRegistrationResource]
-    list_display = ["student_id", "crue_id", "full_name", "email", "phone", "parent_phone", "course_selected", "batch_type", "total_fee", "paid_fee", "balance_fee", "registration_date", "status"]
+    list_display = ["student_id", "crue_id", "full_name", "email", "phone", "parent_phone", "batch_type_ref", "course_selected", "total_fee", "paid_fee", "balance_fee", "registration_date", "status"]
     list_display_links = ["student_id", "full_name"]
-    list_filter = ["course_selected", "batch_type", "status"]
+    list_filter = ["batch_type_ref", "course_selected", "status"]
     search_fields = ["student_id", "crue_id", "user__email", "user__first_name", "upi_transaction_id", "college_name"]
-    readonly_fields = ["registration_date", "balance_fee", "student_id", "crue_id"]
+    readonly_fields = ["registration_date", "balance_fee", "student_id", "crue_id", "consent_timestamp", "consent_policy_version"]
     inlines = [PaymentInline]
     raw_id_fields = ["user", "course"]
+    autocomplete_fields = ["batch_type_ref"]
     
     actions = ["approve_applications", "reject_applications"]
 
@@ -112,10 +114,13 @@ class StudentRegistrationAdmin(ImportExportModelAdmin, ModelAdmin):
             "fields": ("college_name", "branch", "degree_level", "graduation_year", "current_year")
         }),
         ("Course / Training Information", {
-            "fields": ("course_selected", "course", "batch_type", "joining_date", "why_join")
+            "fields": ("course_selected", "course", "batch_type_ref", "batch_type", "joining_date", "why_join")
         }),
         ("Payment Details", {
             "fields": ("total_fee", "paid_fee", "balance_fee", "upi_transaction_id", "status")
+        }),
+        ("Consent", {
+            "fields": ("consent_timestamp", "consent_policy_version")
         }),
         ("System Meta", {
             "fields": ("registration_date",)

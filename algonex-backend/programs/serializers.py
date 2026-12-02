@@ -1,6 +1,11 @@
 from rest_framework import serializers
-from .models import Program, CampusCrewRegistration
+from .models import Program, CampusCrewRegistration, BatchType
 
+
+class BatchTypeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BatchType
+        fields = ["code", "display_name", "description", "requires_program"]
 
 
 class ProgramListSerializer(serializers.ModelSerializer):
@@ -8,6 +13,7 @@ class ProgramListSerializer(serializers.ModelSerializer):
     program_type = serializers.CharField(source="course_type")
     is_accepting = serializers.BooleanField(read_only=True)
     registration_count = serializers.IntegerField(read_only=True)
+    batch_type = serializers.CharField(source="batch_type.code", read_only=True, default=None)
 
     class Meta:
         model = Program
@@ -16,6 +22,7 @@ class ProgramListSerializer(serializers.ModelSerializer):
             "duration", "stipend", "location", "is_remote",
             "application_deadline", "start_date",
             "is_featured", "registration_count", "is_accepting",
+            "batch_type",
         ]
 
 
@@ -25,6 +32,7 @@ class ProgramDetailSerializer(serializers.ModelSerializer):
     is_accepting = serializers.BooleanField(read_only=True)
     registration_count = serializers.IntegerField(read_only=True)
     spots_left = serializers.IntegerField(read_only=True)
+    batch_type = serializers.CharField(source="batch_type.code", read_only=True, default=None)
 
     class Meta:
         model = Program
@@ -35,7 +43,7 @@ class ProgramDetailSerializer(serializers.ModelSerializer):
             "application_deadline", "start_date", "end_date",
             "capacity", "is_featured",
             "registration_count", "spots_left", "is_accepting",
-            "created_at",
+            "created_at", "batch_type",
         ]
 
 

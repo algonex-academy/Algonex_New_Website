@@ -13,6 +13,8 @@ def get_published_courses(*, filters=None):
             qs = qs.filter(is_trending=True)
         if filters.get("search"):
             qs = qs.filter(name__icontains=filters["search"])
+        if filters.get("batch_type"):
+            qs = qs.filter(batch_type__code=filters["batch_type"].upper())
 
     return qs.annotate(
         student_count=Count("enrollments", filter=Q(enrollments__status="active"), distinct=True),

@@ -1,16 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   Form, Input, Button, Card, Steps, Select, InputNumber,
-  Checkbox, Row, Col, Alert, Result, App,
+  Checkbox, Row, Col, Alert, Result, App, Typography,
 } from "antd";
 import {
   UserOutlined, MailOutlined, PhoneOutlined,
-  HomeOutlined, BookOutlined, BankOutlined,
-  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined,
+  HomeOutlined, BookOutlined, SolutionOutlined,
+  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, CopyOutlined,
 } from "@ant-design/icons";
 import { registrationAPI } from "../../api/registration";
 import { programsAPI } from "../../api/programs";
+import { coursesAPI } from "../../api/courses";
+
+const CONSENT_POLICY_VERSION = "2026.04";
 
 const DEGREE_LEVELS = [
   { value: "diploma", label: "Diploma" },
@@ -20,52 +23,90 @@ const DEGREE_LEVELS = [
   { value: "other", label: "Other" },
 ];
 
-const EMPLOYMENT_STATUSES = [
-  { value: "student", label: "Student" },
-  { value: "employed", label: "Employed" },
-  { value: "freelancer", label: "Freelancer" },
-  { value: "unemployed", label: "Unemployed" },
-];
-
-const INTEREST_CATEGORIES = [
-  { value: "fellowship", label: "Fellowship" },
-  { value: "internship", label: "Internship" },
-  { value: "workshop", label: "Workshop" },
-  { value: "course", label: "Course" },
-  { value: "other", label: "Other" },
-];
+function apiErrorMessage(err, fallback) {
+  const apiErr = err.response?.data?.error;
+  const fieldError = apiErr?.details ? Object.values(apiErr.details).flat()[0] : null;
+  return fieldError || apiErr?.message || fallback;
+}
 
 export default function RegisterPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [step1Data, setStep1Data] = useState(null);
-  const [step1Response, setStep1Response] = useState(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [studentId, setStudentId] = useState(null);
   const [programName, setProgramName] = useState(null);
   const [searchParams] = useSearchParams();
   const [step1Form] = Form.useForm();
   const [step2Form] = Form.useForm();
+  const [step3Form] = Form.useForm();
   const navigate = useNavigate();
   const { message } = App.useApp();
 
-  const programSlug = searchParams.get("program");
+  // OTP ownership-verification gate (shown between Step 1 and Step 2 only when
+  // Step 1 finds an existing identity that already has a registration)
+  const [requiresVerification, setRequiresVerification] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [verificationToken, setVerificationToken] = useState("");
 
-  // If coming from a program page, fetch program name for display
+  // Dynamic batch-type / program state
+  const [batchTypes, setBatchTypes] = useState([]);
+  const [selectedBatchType, setSelectedBatchType] = useState(null);
+  const [programs, setPrograms] = useState([]);
+  const [programsLoading, setProgramsLoading] = useState(false);
+
+  // Step 3
+  const [registrationId, setRegistrationId] = useState(null);
+  const [requiresFeeStep, setRequiresFeeStep] = useState(true);
+
+  const programSlug = searchParams.get("program");
+  const presetBatchType = searchParams.get("batchType");
+
+  useEffect(() => {
+    programsAPI.batchTypes().then((res) => {
+      setBatchTypes(res.data?.data || res.data || []);
+    }).catch(() => {});
+  }, []);
+
+  // Arriving from a program's own page: preselect its batch type + program.
   useEffect(() => {
     if (programSlug) {
-      programsAPI.detail(programSlug)
-        .then((res) => {
-          const data = res.data?.data || res.data;
-          setProgramName(data?.title);
-          // Pre-select interest category based on program type
-          const pType = data?.program_type;
-          if (pType) {
-            step2Form.setFieldValue("interest_category", pType);
-          }
-        })
-        .catch(() => {});
+      coursesAPI.detail(programSlug).then((res) => {
+        const data = res.data?.data || res.data;
+        setProgramName(data?.name);
+        if (data?.batch_type) {
+          step2Form.setFieldValue("batch_type_code", data.batch_type);
+          step2Form.setFieldValue("program_slug", programSlug);
+        }
+      }).catch(() => {});
+    } else if (presetBatchType) {
+      step2Form.setFieldValue("batch_type_code", presetBatchType);
     }
-  }, [programSlug, step2Form]);
+  }, [programSlug, presetBatchType, step2Form]);
+
+  // Keep selectedBatchType in sync with whatever batch_type_code is chosen,
+  // and fetch its programs if it needs one.
+  const onBatchTypeChange = useCallback((code) => {
+    const bt = batchTypes.find((b) => b.code === code) || null;
+    setSelectedBatchType(bt);
+    step2Form.setFieldValue("program_slug", undefined);
+    setPrograms([]);
+    if (bt?.requires_program) {
+      setProgramsLoading(true);
+      coursesAPI.list({ batch_type: code }).then((res) => {
+        const results = res.data?.data?.results || res.data?.results || res.data?.data || res.data || [];
+        setPrograms(Array.isArray(results) ? results : []);
+      }).catch(() => setPrograms([])).finally(() => setProgramsLoading(false));
+    }
+  }, [batchTypes, step2Form]);
+
+  // Resolve the preselected batch type once the batch-type list has loaded.
+  useEffect(() => {
+    const code = step2Form.getFieldValue("batch_type_code");
+    if (code && batchTypes.length && !selectedBatchType) {
+      onBatchTypeChange(code);
+    }
+  }, [batchTypes, selectedBatchType, step2Form, onBatchTypeChange]);
 
   const handleStep1 = async (values) => {
     setLoading(true);
@@ -73,17 +114,41 @@ export default function RegisterPage() {
       const res = await registrationAPI.step1(values);
       const data = res.data?.data || res.data;
       setStep1Data(values);
-      setStep1Response(data);
-      setCurrentStep(1);
+      if (data.requires_verification) {
+        setRequiresVerification(true);
+        await registrationAPI.requestOtp(values.email);
+        setOtpSent(true);
+      } else {
+        setCurrentStep(1);
+      }
     } catch (err) {
-      const apiErr = err.response?.data?.error;
-      const fieldError = apiErr?.details
-        ? Object.values(apiErr.details).flat()[0]
-        : null;
-      const msg = fieldError || apiErr?.message || "Registration failed. Please try again.";
-      message.error(msg);
+      message.error(apiErrorMessage(err, "Registration failed. Please try again."));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (values) => {
+    setLoading(true);
+    try {
+      const res = await registrationAPI.verifyOtp({ email: step1Data.email, otp_code: values.otp_code });
+      const data = res.data?.data || res.data;
+      setVerificationToken(data.verification_token);
+      setRequiresVerification(false);
+      setCurrentStep(1);
+    } catch (err) {
+      message.error(apiErrorMessage(err, "Invalid or expired code. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    try {
+      await registrationAPI.requestOtp(step1Data.email);
+      message.success("A new code has been sent.");
+    } catch (err) {
+      message.error(apiErrorMessage(err, "Could not resend the code."));
     }
   };
 
@@ -92,24 +157,46 @@ export default function RegisterPage() {
     try {
       const payload = {
         email: step1Data.email,
+        verification_token: verificationToken,
         ...values,
-        terms_agreed: values.terms_agreed || false,
       };
-      if (programSlug) {
-        payload.program_slug = programSlug;
-      }
-      await registrationAPI.step2(payload);
-      setDone(true);
+      const res = await registrationAPI.step2(payload);
+      const data = res.data?.data || res.data;
+      setRegistrationId(data.registration_id);
+      setRequiresFeeStep(data.requires_fee_step);
       setCurrentStep(2);
     } catch (err) {
-      const apiErr = err.response?.data?.error;
-      const fieldError = apiErr?.details
-        ? Object.values(apiErr.details).flat()[0]
-        : null;
-      const msg = fieldError || apiErr?.message || "Failed to save profile. Please try again.";
-      message.error(msg);
+      message.error(apiErrorMessage(err, "Failed to save your details. Please try again."));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleStep3 = async (values) => {
+    setLoading(true);
+    try {
+      const payload = {
+        registration_id: registrationId,
+        email: step1Data.email,
+        total_amount: requiresFeeStep ? values.total_amount : 0,
+        registration_fee_paying: requiresFeeStep ? values.registration_fee_paying : 0,
+        consent_policy_version: CONSENT_POLICY_VERSION,
+      };
+      const res = await registrationAPI.step3(payload);
+      const data = res.data?.data || res.data;
+      setStudentId(data.student_id);
+      setDone(true);
+    } catch (err) {
+      message.error(apiErrorMessage(err, "Could not complete your registration. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyStudentId = () => {
+    if (studentId) {
+      navigator.clipboard?.writeText(studentId);
+      message.success("Student ID copied");
     }
   };
 
@@ -123,18 +210,27 @@ export default function RegisterPage() {
             title="Registration Complete!"
             subTitle={
               programName
-                ? `You've registered your interest in ${programName}. We'll be in touch soon.`
+                ? `You've registered for ${programName}. We'll be in touch soon.`
                 : "Your registration has been submitted. We'll be in touch soon."
             }
-            extra={[
-              <Button type="primary" key="password" onClick={() => navigate("/signin")}>
-                Set Up Password & Sign In
-              </Button>,
-              <Button key="programs" onClick={() => navigate("/programs")}>
-                Browse Programs
-              </Button>,
-            ]}
           />
+          <div
+            style={{
+              background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: 10,
+              padding: 16, marginBottom: 16,
+            }}
+          >
+            <div style={{ fontSize: 13, color: "#0f766e", marginBottom: 4 }}>Your Student ID</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+              <Typography.Text strong style={{ fontSize: 22, fontFamily: "monospace" }}>
+                {studentId}
+              </Typography.Text>
+              <Button type="text" icon={<CopyOutlined />} onClick={copyStudentId} />
+            </div>
+          </div>
+          <Button type="primary" onClick={() => navigate("/signin")} block>
+            Set Up Password & Sign In
+          </Button>
           <Alert
             type="info"
             showIcon
@@ -149,7 +245,6 @@ export default function RegisterPage() {
 
   return (
     <div style={{ background: "#f8fafc", minHeight: "100vh" }}>
-      {/* Header */}
       <section
         style={{
           background: "linear-gradient(135deg, #0c1222, #0a2540)",
@@ -162,30 +257,53 @@ export default function RegisterPage() {
           {programName ? `Register for ${programName}` : "Register"}
         </h1>
         <p style={{ fontSize: 16, color: "rgba(255,255,255,0.7)", maxWidth: 500, margin: "0 auto" }}>
-          {programName
-            ? "Complete the form below to express your interest and create an account."
-            : "Join Algonex — complete the form to create your account."
-          }
+          Join Algonex — complete the form below to create your student profile.
         </p>
       </section>
 
       <div style={{ maxWidth: 640, margin: "0 auto", padding: "32px 24px" }}>
-        {/* Steps indicator */}
         <Steps
           current={currentStep}
           items={[
-            { title: "Basic Info" },
-            { title: "Profile Details" },
-            { title: "Done" },
+            { title: "Personal & Academic" },
+            { title: "Program & Batch" },
+            { title: "Fees & Confirm" },
           ]}
           style={{ marginBottom: 32 }}
         />
 
-        {/* Step 1: Basic Info */}
-        {currentStep === 0 && (
+        {/* Step 1: Personal details, or its OTP ownership-verification gate */}
+        {currentStep === 0 && requiresVerification && (
           <Card style={{ borderRadius: 12 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Basic Information</h2>
-            <p style={{ color: "#666", marginBottom: 24 }}>Tell us who you are and set up your password</p>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Verify it's you</h2>
+            <p style={{ color: "#666", marginBottom: 24 }}>
+              We found an existing Algonex profile for {step1Data?.email}. Enter the code we just sent to
+              continue registering for another program under your existing Student ID.
+            </p>
+            <Form layout="vertical" onFinish={handleVerifyOtp} size="large">
+              <Form.Item
+                name="otp_code"
+                label="Verification Code"
+                rules={[{ required: true, message: "Please enter the 6-digit code" }]}
+              >
+                <Input maxLength={6} placeholder="123456" />
+              </Form.Item>
+              <Form.Item>
+                <Button type="primary" htmlType="submit" block loading={loading}>
+                  Verify & Continue
+                </Button>
+              </Form.Item>
+            </Form>
+            <div style={{ textAlign: "center" }}>
+              {otpSent && <Button type="link" onClick={handleResendOtp}>Resend code</Button>}
+            </div>
+          </Card>
+        )}
+
+        {currentStep === 0 && !requiresVerification && (
+          <Card style={{ borderRadius: 12 }}>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Personal & Academic Details</h2>
+            <p style={{ color: "#666", marginBottom: 24 }}>Tell us who you are</p>
 
             <Form
               form={step1Form}
@@ -234,17 +352,6 @@ export default function RegisterPage() {
                 <Input prefix={<PhoneOutlined />} placeholder="+91 98765 43210" />
               </Form.Item>
 
-              <Form.Item
-                name="password"
-                label="Password"
-                rules={[
-                  { required: true, message: "Please enter a password" },
-                  { min: 8, message: "Password must be at least 8 characters" },
-                ]}
-              >
-                <Input.Password placeholder="Password" />
-              </Form.Item>
-
               <Form.Item>
                 <Button type="primary" htmlType="submit" block loading={loading}>
                   Continue <ArrowRightOutlined />
@@ -258,197 +365,111 @@ export default function RegisterPage() {
           </Card>
         )}
 
-        {/* Step 2: Profile Details */}
+        {/* Step 2: Academic details + dynamic Program & Batch selection */}
         {currentStep === 1 && (
           <Card style={{ borderRadius: 12 }}>
-            {/* Info banner for existing accounts */}
-            {step1Response?.has_password && (
-              <Alert
-                type="warning"
-                showIcon
-                message="You already have an account with a password"
-                description={
-                  <span>
-                    You can <Link to="/signin">sign in</Link> to manage your data, or continue below to update your registration profile.
-                  </span>
-                }
-                style={{ marginBottom: 24 }}
-              />
-            )}
-            {step1Response && !step1Response.is_new && !step1Response.has_password && (
-              <Alert
-                type="info"
-                showIcon
-                message="Welcome back! We found your email in our system."
-                description="Continuing will update your existing registration profile."
-                style={{ marginBottom: 24 }}
-              />
-            )}
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Program & Batch Details</h2>
+            <p style={{ color: "#666", marginBottom: 24 }}>Help us match you with the right program</p>
 
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Profile Details</h2>
-            <p style={{ color: "#666", marginBottom: 24 }}>Help us match you with the right opportunities</p>
-
-            <Form
-              form={step2Form}
-              layout="vertical"
-              onFinish={handleStep2}
-              size="large"
-            >
-              {/* Address */}
+            <Form form={step2Form} layout="vertical" onFinish={handleStep2} size="large">
               <div style={{ marginBottom: 8 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-                  <HomeOutlined style={{ color: "#00B4D8" }} /> Address
+                  <HomeOutlined style={{ color: "#00B4D8" }} /> Personal
                 </h3>
               </div>
-              <Form.Item name="street_address" label="Street Address">
-                <Input placeholder="123 Main Street" />
+              <Row gutter={16}>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="dob" label="Date of Birth" rules={[{ required: true, message: "Please enter your date of birth" }]}>
+                    <Input type="date" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="parent_phone" label="Parent/Guardian Contact" rules={[{ required: true, message: "Please enter a parent/guardian contact number" }]}>
+                    <Input prefix={<PhoneOutlined />} placeholder="+91 98765 43210" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <Form.Item name="city" label="Location" rules={[{ required: true, message: "Please enter your city/location" }]}>
+                <Input placeholder="Bangalore" />
               </Form.Item>
-              <Row gutter={16}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="city"
-                    label="City"
-                    rules={[{ required: true, message: "Please enter your city" }]}
-                  >
-                    <Input placeholder="Bangalore" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="state"
-                    label="State"
-                    rules={[{ required: true, message: "Please enter your state" }]}
-                  >
-                    <Input placeholder="Karnataka" />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <Row gutter={16}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="country"
-                    label="Country"
-                    initialValue="India"
-                    rules={[{ required: true, message: "Please enter your country" }]}
-                  >
-                    <Input placeholder="India" />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="pincode" label="Pincode">
-                    <Input placeholder="560001" />
-                  </Form.Item>
-                </Col>
-              </Row>
 
-              {/* Education */}
               <div style={{ marginBottom: 8, marginTop: 16 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
                   <BookOutlined style={{ color: "#00B4D8" }} /> Education
                 </h3>
               </div>
-              <Form.Item
-                name="college"
-                label="College / University"
-                rules={[{ required: true, message: "Please enter your college" }]}
-              >
+              <Form.Item name="college" label="College / Institution" rules={[{ required: true, message: "Please enter your college" }]}>
                 <Input placeholder="Indian Institute of Technology" />
               </Form.Item>
               <Row gutter={16}>
                 <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="branch"
-                    label="Branch / Major"
-                    rules={[{ required: true, message: "Please enter your branch" }]}
-                  >
+                  <Form.Item name="branch" label="Department / Branch" rules={[{ required: true, message: "Please enter your branch" }]}>
                     <Input placeholder="Computer Science" />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="degree_level"
-                    label="Degree Level"
-                    rules={[{ required: true, message: "Please select your degree level" }]}
-                  >
-                    <Select placeholder="Select degree" options={DEGREE_LEVELS} />
+                  <Form.Item name="current_year" label="Current Academic Year / Passed Out" rules={[{ required: true, message: "Please select your current year" }]}>
+                    <Input placeholder="e.g. 3rd Year or Passed Out" />
                   </Form.Item>
                 </Col>
               </Row>
               <Row gutter={16}>
                 <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="graduation_year"
-                    label="Graduation Year"
-                    rules={[{ required: true, message: "Please enter your graduation year" }]}
-                  >
+                  <Form.Item name="degree_level" label="Degree Level">
+                    <Select placeholder="Select degree" options={DEGREE_LEVELS} allowClear />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12}>
+                  <Form.Item name="graduation_year" label="Graduation Year">
                     <InputNumber placeholder="2027" min={2000} max={2035} style={{ width: "100%" }} />
                   </Form.Item>
                 </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="current_year" label="Current Year">
-                    <Input placeholder="e.g. 3rd year" />
-                  </Form.Item>
-                </Col>
               </Row>
 
-              {/* Employment */}
               <div style={{ marginBottom: 8, marginTop: 16 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-                  <BankOutlined style={{ color: "#00B4D8" }} /> Employment
-                </h3>
-              </div>
-              <Row gutter={16}>
-                <Col xs={24} sm={12}>
-                  <Form.Item
-                    name="employment_status"
-                    label="Employment Status"
-                    rules={[{ required: true, message: "Please select your status" }]}
-                  >
-                    <Select placeholder="Select status" options={EMPLOYMENT_STATUSES} />
-                  </Form.Item>
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Form.Item name="years_of_experience" label="Years of Experience" initialValue={0}>
-                    <InputNumber min={0} max={50} style={{ width: "100%" }} />
-                  </Form.Item>
-                </Col>
-              </Row>
-
-              {/* Training Interest */}
-              <div style={{ marginBottom: 8, marginTop: 16 }}>
-                <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
-                  <CheckCircleOutlined style={{ color: "#00B4D8" }} /> Training Interest
+                  <SolutionOutlined style={{ color: "#00B4D8" }} /> Program & Batch
                 </h3>
               </div>
               {programName && (
-                <Alert
-                  type="success"
-                  showIcon
-                  message={`Registering for: ${programName}`}
-                  style={{ marginBottom: 16 }}
-                />
+                <Alert type="success" showIcon message={`Registering for: ${programName}`} style={{ marginBottom: 16 }} />
               )}
               <Form.Item
-                name="interest_category"
-                label="What are you interested in?"
-                rules={[{ required: true, message: "Please select a category" }]}
+                name="batch_type_code"
+                label="Registration Type"
+                rules={[{ required: true, message: "Please select a registration type" }]}
               >
-                <Select placeholder="Select category" options={INTEREST_CATEGORIES} />
+                <Select
+                  placeholder="Select registration type"
+                  onChange={onBatchTypeChange}
+                  options={batchTypes.map((bt) => ({ value: bt.code, label: bt.display_name }))}
+                />
               </Form.Item>
-              <Form.Item name="specific_interests" label="Anything specific you'd like us to know?">
-                <Input.TextArea rows={3} placeholder="Tell us about your goals, preferred technologies, schedule preferences..." />
+              {selectedBatchType?.requires_program && (
+                <Form.Item
+                  name="program_slug"
+                  label="Program / Batch"
+                  rules={[{ required: true, message: "Please select a program" }]}
+                >
+                  <Select
+                    placeholder="Select a program"
+                    loading={programsLoading}
+                    options={programs.map((p) => ({ value: p.slug, label: p.name }))}
+                  />
+                </Form.Item>
+              )}
+              <Form.Item
+                name="why_join"
+                label="Why do you want to join ALGONEX? What are you expecting to learn, build or achieve through this program?"
+                rules={[{ required: true, message: "Please tell us why you want to join" }]}
+              >
+                <Input.TextArea rows={3} placeholder="Tell us about your goals..." />
               </Form.Item>
 
-              {/* Terms */}
               <Form.Item
                 name="terms_agreed"
                 valuePropName="checked"
-                rules={[
-                  {
-                    validator: (_, value) =>
-                      value ? Promise.resolve() : Promise.reject("You must agree to the terms"),
-                  },
-                ]}
+                rules={[{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject("You must agree to the terms")) }]}
               >
                 <Checkbox>
                   I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and{" "}
@@ -458,10 +479,73 @@ export default function RegisterPage() {
 
               <Form.Item>
                 <div style={{ display: "flex", gap: 12 }}>
-                  <Button
-                    onClick={() => setCurrentStep(0)}
-                    style={{ flex: "0 0 auto" }}
+                  <Button onClick={() => setCurrentStep(0)} style={{ flex: "0 0 auto" }}>
+                    <ArrowLeftOutlined /> Back
+                  </Button>
+                  <Button type="primary" htmlType="submit" block loading={loading}>
+                    Continue <ArrowRightOutlined />
+                  </Button>
+                </div>
+              </Form.Item>
+            </Form>
+          </Card>
+        )}
+
+        {/* Step 3: Fees & confirmation */}
+        {currentStep === 2 && (
+          <Card style={{ borderRadius: 12 }}>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Fees & Confirmation</h2>
+            <p style={{ color: "#666", marginBottom: 24 }}>
+              {requiresFeeStep
+                ? "Enter the agreed total amount and what you're paying now."
+                : "This program has no fee — just confirm to finish."}
+            </p>
+
+            <Form form={step3Form} layout="vertical" onFinish={handleStep3} size="large">
+              {requiresFeeStep && (
+                <>
+                  <Form.Item
+                    name="total_amount"
+                    label="Total Amount (agreed with Algonex)"
+                    rules={[{ required: true, message: "Please enter the total amount" }]}
                   >
+                    <InputNumber min={0} precision={2} style={{ width: "100%" }} prefix="₹" />
+                  </Form.Item>
+                  <Form.Item
+                    name="registration_fee_paying"
+                    label="Registration Fee Paying Now"
+                    dependencies={["total_amount"]}
+                    rules={[
+                      { required: true, message: "Please enter the amount you're paying now" },
+                      ({ getFieldValue }) => ({
+                        validator(_, value) {
+                          const total = getFieldValue("total_amount");
+                          if (value == null || total == null || value <= total) return Promise.resolve();
+                          return Promise.reject("Cannot exceed the total amount");
+                        },
+                      }),
+                    ]}
+                  >
+                    <InputNumber min={0} precision={2} style={{ width: "100%" }} prefix="₹" />
+                  </Form.Item>
+                </>
+              )}
+
+              <Form.Item
+                name="consent_confirm"
+                valuePropName="checked"
+                rules={[{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject("Please confirm to finish")) }]}
+              >
+                <Checkbox>
+                  I confirm the details above are accurate and reconfirm my agreement to the{" "}
+                  <Link to="/terms" target="_blank">Terms of Service</Link> and{" "}
+                  <Link to="/privacy" target="_blank">Privacy Policy</Link>.
+                </Checkbox>
+              </Form.Item>
+
+              <Form.Item>
+                <div style={{ display: "flex", gap: 12 }}>
+                  <Button onClick={() => setCurrentStep(1)} style={{ flex: "0 0 auto" }}>
                     <ArrowLeftOutlined /> Back
                   </Button>
                   <Button type="primary" htmlType="submit" block loading={loading}>

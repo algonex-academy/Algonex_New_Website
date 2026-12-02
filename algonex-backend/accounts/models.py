@@ -56,3 +56,18 @@ class PasswordResetOTP(models.Model):
     def __str__(self):
         return f"{self.user.email} - {self.otp_code}"
 
+
+class RegistrationVerificationOTP(models.Model):
+    """Proves ownership of an email before a second registration can attach to an
+    existing identity (TRD: 'do not auto-merge based on an unverified match').
+    This is NOT the Phase 3 login system — just a short-lived ownership check."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='registration_verification_otps')
+    otp_code = models.CharField(max_length=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    is_used = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"{self.user.email} - {self.otp_code}"
+

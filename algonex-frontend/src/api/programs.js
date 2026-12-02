@@ -8,4 +8,8 @@ export const programsAPI = {
   detail(slug) {
     return apiClient.get(`/programs/${slug}/`);
   },
+
+  batchTypes() {
+    return apiClient.get("/programs/batch-types/");
+  },
 };
