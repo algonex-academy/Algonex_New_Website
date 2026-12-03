@@ -71,6 +71,11 @@ export default function RegisterPage() {
   }, []);
 
   // Arriving from a program's own page: preselect its batch type + program.
+  // Tracked in state (not just the form field) so the batch-type resolver
+  // below re-runs correctly regardless of whether batchTypes or this fetch
+  // resolves first.
+  const [presetBatchTypeCode, setPresetBatchTypeCode] = useState(presetBatchType || null);
+
   useEffect(() => {
     if (programSlug) {
       coursesAPI.detail(programSlug).then((res) => {
@@ -80,6 +85,7 @@ export default function RegisterPage() {
           detailsForm.setFieldValue("batch_type_code", data.batch_type);
           detailsForm.setFieldValue("program_slug", programSlug);
           setSelectedProgramSlug(programSlug);
+          setPresetBatchTypeCode(data.batch_type);
         }
       }).catch(() => {});
     } else if (presetBatchType) {
@@ -87,30 +93,43 @@ export default function RegisterPage() {
     }
   }, [programSlug, presetBatchType, detailsForm]);
 
-  // Keep selectedBatchType in sync with whatever batch_type_code is chosen,
-  // and fetch its programs if it needs one.
+  // Fetch a batch type's programs for display, without touching any
+  // already-selected program (shared by the user-driven change below and by
+  // resolving a ?program=slug preselect, which must not clobber it).
+  const loadProgramsForBatchType = useCallback((bt) => {
+    setPrograms([]);
+    if (bt?.requires_program) {
+      setProgramsLoading(true);
+      coursesAPI.list({ batch_type: bt.code }).then((res) => {
+        const results = res.data?.data?.results || res.data?.results || res.data?.data || res.data || [];
+        setPrograms(Array.isArray(results) ? results : []);
+      }).catch(() => setPrograms([])).finally(() => setProgramsLoading(false));
+    }
+  }, []);
+
+  // User explicitly picked a different batch type: reset any program selection.
   const onBatchTypeChange = useCallback((code) => {
     const bt = batchTypes.find((b) => b.code === code) || null;
     setSelectedBatchType(bt);
     detailsForm.setFieldValue("program_slug", undefined);
     setSelectedProgramSlug(null);
-    setPrograms([]);
-    if (bt?.requires_program) {
-      setProgramsLoading(true);
-      coursesAPI.list({ batch_type: code }).then((res) => {
-        const results = res.data?.data?.results || res.data?.results || res.data?.data || res.data || [];
-        setPrograms(Array.isArray(results) ? results : []);
-      }).catch(() => setPrograms([])).finally(() => setProgramsLoading(false));
-    }
-  }, [batchTypes, detailsForm]);
+    loadProgramsForBatchType(bt);
+  }, [batchTypes, detailsForm, loadProgramsForBatchType]);
 
-  // Resolve the preselected batch type once the batch-type list has loaded.
+  // Resolve the preselected batch type once both the batch-type list and any
+  // ?program=slug preselect have arrived — re-runs on either dependency, so
+  // it works regardless of which one resolves first. Only sets
+  // selectedBatchType + loads its programs — must NOT reset
+  // program_slug/selectedProgramSlug, since a ?program=slug preselect may
+  // already have set them.
   useEffect(() => {
-    const code = detailsForm.getFieldValue("batch_type_code");
+    const code = presetBatchTypeCode || detailsForm.getFieldValue("batch_type_code");
     if (code && batchTypes.length && !selectedBatchType) {
-      onBatchTypeChange(code);
+      const bt = batchTypes.find((b) => b.code === code) || null;
+      setSelectedBatchType(bt);
+      loadProgramsForBatchType(bt);
     }
-  }, [batchTypes, selectedBatchType, detailsForm, onBatchTypeChange]);
+  }, [batchTypes, presetBatchTypeCode, selectedBatchType, detailsForm, loadProgramsForBatchType]);
 
   const handleStep1 = async (values) => {
     setLoading(true);
