@@ -8,7 +8,7 @@ async function completeFreeRegistration(page, email) {
   await page.getByPlaceholder("you@example.com").fill(email);
   await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
   await page.getByRole("button", { name: /Continue/ }).click();
-  await expect(page.getByRole("heading", { name: "Profile Details" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Section B: Personal & Academic Details" })).toBeVisible({ timeout: 20000 });
 
   await page.locator("#dob").fill("2000-01-01");
   await page.locator("#parent_phone").fill("9876500000");
@@ -23,7 +23,7 @@ async function completeFreeRegistration(page, email) {
   await page.locator("#confirm_password").fill("SecurePass123!");
   await page.locator("#terms_agreed").check();
   await page.getByRole("button", { name: /Complete Registration/ }).click();
-  await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Registration Confirmed!")).toBeVisible({ timeout: 15000 });
 }
 
 test.describe("Duplicate registration — OTP ownership verification", () => {
@@ -43,8 +43,8 @@ test.describe("Duplicate registration — OTP ownership verification", () => {
     await expect(page.getByText(email)).toBeVisible();
     await expect(page.getByPlaceholder("123456")).toBeVisible();
 
-    // Profile Details must not be reachable without verifying
-    await expect(page.getByRole("heading", { name: "Profile Details" })).toHaveCount(0);
+    // Step 2 must not be reachable without verifying
+    await expect(page.getByRole("heading", { name: "Section B: Personal & Academic Details" })).toHaveCount(0);
   });
 
   test("wrong OTP code is rejected", async ({ page }) => {
@@ -73,6 +73,6 @@ test.describe("Duplicate registration — OTP ownership verification", () => {
     await page.getByPlaceholder("+91 98765 43210").fill("9876543210");
     await page.getByRole("button", { name: /Continue/ }).click();
 
-    await expect(page.getByRole("heading", { name: "Profile Details" })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("heading", { name: "Section B: Personal & Academic Details" })).toBeVisible({ timeout: 20000 });
   });
 });
