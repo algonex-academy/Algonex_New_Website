@@ -55,6 +55,13 @@ test.describe("2-Step Registration Wizard", () => {
     await expect(page.getByText("Please enter a valid email")).toBeVisible();
   });
 
+  test("step 1 validation: invalid phone number format", async ({ page }) => {
+    await page.goto("/register");
+    await page.getByPlaceholder("+91 98765 43210").fill("12345");
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await expect(page.getByText("Please enter a valid 10-digit mobile number")).toBeVisible();
+  });
+
   test("step 2 renders academic + program fields, no employment/interest fields", async ({ page }) => {
     await fillStep1(page, { email: `s2_${Date.now()}@test.com` });
 

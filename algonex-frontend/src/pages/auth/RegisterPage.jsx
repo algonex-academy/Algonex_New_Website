@@ -474,7 +474,10 @@ export default function RegisterPage() {
               <Form.Item
                 name="phone"
                 label={fieldLabel("Phone Number")}
-                rules={[{ required: true, message: "Please enter your phone number" }]}
+                rules={[
+                  { required: true, message: "Please enter your phone number" },
+                  { pattern: /^[6-9]\d{9}$/, message: "Please enter a valid 10-digit mobile number" },
+                ]}
               >
                 <Input prefix={<PhoneOutlined />} placeholder="+91 98765 43210" style={{ borderRadius: 14 }} />
               </Form.Item>
@@ -505,7 +508,14 @@ export default function RegisterPage() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={12}>
-                  <Form.Item name="parent_phone" label={fieldLabel("Parent/Guardian Contact")} rules={[{ required: true, message: "Please enter a parent/guardian contact number" }]}>
+                  <Form.Item
+                    name="parent_phone"
+                    label={fieldLabel("Parent/Guardian Contact")}
+                    rules={[
+                      { required: true, message: "Please enter a parent/guardian contact number" },
+                      { pattern: /^[6-9]\d{9}$/, message: "Please enter a valid 10-digit mobile number" },
+                    ]}
+                  >
                     <Input prefix={<PhoneOutlined />} placeholder="+91 98765 43210" style={{ borderRadius: 14 }} />
                   </Form.Item>
                 </Col>
