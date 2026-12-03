@@ -25,6 +25,7 @@ class TestRegisterStep1View(TestCase):
         self.assertEqual(response.status_code, 201)
         data = response.json()
         self.assertTrue(data["data"]["is_new"])
+        self.assertTrue(data["data"]["requires_password_setup"])
 
     def test_existing_user_with_prior_registration_requires_verification(self):
         user = User.objects.create_user(email="john@example.com", password=None, first_name="John", last_name="Doe")

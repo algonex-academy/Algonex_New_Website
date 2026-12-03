@@ -26,6 +26,7 @@ def register_step1(*, first_name, last_name, email, phone):
         return {
             "is_new": False,
             "requires_verification": user.student_registrations.exclude(status="Draft").exists(),
+            "requires_password_setup": not user.has_usable_password(),
         }
     except User.DoesNotExist:
         pass
@@ -51,7 +52,7 @@ def register_step1(*, first_name, last_name, email, phone):
     if user is None:
         raise ValueError(f"Could not generate unique username for {email}")
 
-    return {"is_new": True, "requires_verification": False}
+    return {"is_new": True, "requires_verification": False, "requires_password_setup": True}
 
 
 def request_step1_otp(*, email):
