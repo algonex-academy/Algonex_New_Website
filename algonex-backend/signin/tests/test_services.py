@@ -42,6 +42,7 @@ class TestRegisterStep1(TestCase):
         )
         self.assertTrue(result["is_new"])
         self.assertFalse(result["requires_verification"])
+        self.assertTrue(result["requires_password_setup"])
         user = User.objects.get(email="john@example.com")
         self.assertEqual(user.first_name, "John")
         self.assertFalse(user.has_usable_password())
@@ -53,6 +54,7 @@ class TestRegisterStep1(TestCase):
         )
         self.assertFalse(result["is_new"])
         self.assertFalse(result["requires_verification"])
+        self.assertTrue(result["requires_password_setup"])
 
     def test_existing_user_with_registration_requires_verification(self):
         user = User.objects.create_user(email="john@example.com", password=None, first_name="John", last_name="Doe")
@@ -62,6 +64,14 @@ class TestRegisterStep1(TestCase):
         )
         self.assertFalse(result["is_new"])
         self.assertTrue(result["requires_verification"])
+        self.assertTrue(result["requires_password_setup"])
+
+    def test_existing_user_with_usable_password_does_not_require_password_setup(self):
+        User.objects.create_user(email="john@example.com", password="ExistingPass123!", first_name="John", last_name="Doe")
+        result = register_step1(
+            first_name="John", last_name="Doe", email="john@example.com", phone="9876543210",
+        )
+        self.assertFalse(result["requires_password_setup"])
 
     def test_username_collision_handled(self):
         User.objects.create_user(email="john@gmail.com", password="pass123", first_name="John", last_name="G")

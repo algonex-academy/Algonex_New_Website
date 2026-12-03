@@ -6,8 +6,8 @@ import {
 } from "antd";
 import {
   UserOutlined, MailOutlined, PhoneOutlined,
-  HomeOutlined, BookOutlined, SolutionOutlined,
-  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, CopyOutlined, LockOutlined,
+  HomeOutlined, BookOutlined, SolutionOutlined, BankOutlined, LockOutlined,
+  ArrowLeftOutlined, ArrowRightOutlined, CheckCircleOutlined, CopyOutlined,
 } from "@ant-design/icons";
 import { registrationAPI } from "../../api/registration";
 import { programsAPI } from "../../api/programs";
@@ -38,8 +38,7 @@ export default function RegisterPage() {
   const [programName, setProgramName] = useState(null);
   const [searchParams] = useSearchParams();
   const [step1Form] = Form.useForm();
-  const [step2Form] = Form.useForm();
-  const [step3Form] = Form.useForm();
+  const [detailsForm] = Form.useForm();
   const navigate = useNavigate();
   const { message } = App.useApp();
 
@@ -54,14 +53,16 @@ export default function RegisterPage() {
   const [selectedBatchType, setSelectedBatchType] = useState(null);
   const [programs, setPrograms] = useState([]);
   const [programsLoading, setProgramsLoading] = useState(false);
+  const [selectedProgramSlug, setSelectedProgramSlug] = useState(null);
 
-  // Step 3
-  const [registrationId, setRegistrationId] = useState(null);
-  const [requiresFeeStep, setRequiresFeeStep] = useState(true);
+  // Known from Step 1's response, drives whether Step 2 asks for a password
   const [requiresPasswordSetup, setRequiresPasswordSetup] = useState(false);
 
   const programSlug = searchParams.get("program");
   const presetBatchType = searchParams.get("batchType");
+
+  const selectedProgram = programs.find((p) => p.slug === selectedProgramSlug) || null;
+  const requiresFeeStep = !!selectedProgram && Number(selectedProgram.price) > 0;
 
   useEffect(() => {
     programsAPI.batchTypes().then((res) => {
@@ -76,21 +77,23 @@ export default function RegisterPage() {
         const data = res.data?.data || res.data;
         setProgramName(data?.name);
         if (data?.batch_type) {
-          step2Form.setFieldValue("batch_type_code", data.batch_type);
-          step2Form.setFieldValue("program_slug", programSlug);
+          detailsForm.setFieldValue("batch_type_code", data.batch_type);
+          detailsForm.setFieldValue("program_slug", programSlug);
+          setSelectedProgramSlug(programSlug);
         }
       }).catch(() => {});
     } else if (presetBatchType) {
-      step2Form.setFieldValue("batch_type_code", presetBatchType);
+      detailsForm.setFieldValue("batch_type_code", presetBatchType);
     }
-  }, [programSlug, presetBatchType, step2Form]);
+  }, [programSlug, presetBatchType, detailsForm]);
 
   // Keep selectedBatchType in sync with whatever batch_type_code is chosen,
   // and fetch its programs if it needs one.
   const onBatchTypeChange = useCallback((code) => {
     const bt = batchTypes.find((b) => b.code === code) || null;
     setSelectedBatchType(bt);
-    step2Form.setFieldValue("program_slug", undefined);
+    detailsForm.setFieldValue("program_slug", undefined);
+    setSelectedProgramSlug(null);
     setPrograms([]);
     if (bt?.requires_program) {
       setProgramsLoading(true);
@@ -99,15 +102,15 @@ export default function RegisterPage() {
         setPrograms(Array.isArray(results) ? results : []);
       }).catch(() => setPrograms([])).finally(() => setProgramsLoading(false));
     }
-  }, [batchTypes, step2Form]);
+  }, [batchTypes, detailsForm]);
 
   // Resolve the preselected batch type once the batch-type list has loaded.
   useEffect(() => {
-    const code = step2Form.getFieldValue("batch_type_code");
+    const code = detailsForm.getFieldValue("batch_type_code");
     if (code && batchTypes.length && !selectedBatchType) {
       onBatchTypeChange(code);
     }
-  }, [batchTypes, selectedBatchType, step2Form, onBatchTypeChange]);
+  }, [batchTypes, selectedBatchType, detailsForm, onBatchTypeChange]);
 
   const handleStep1 = async (values) => {
     setLoading(true);
@@ -115,6 +118,7 @@ export default function RegisterPage() {
       const res = await registrationAPI.step1(values);
       const data = res.data?.data || res.data;
       setStep1Data(values);
+      setRequiresPasswordSetup(data.requires_password_setup);
       if (data.requires_verification) {
         setRequiresVerification(true);
         await registrationAPI.requestOtp(values.email);
@@ -153,44 +157,42 @@ export default function RegisterPage() {
     }
   };
 
-  const handleStep2 = async (values) => {
+  const handleDetailsSubmit = async (values) => {
     setLoading(true);
     try {
-      const payload = {
+      const step2Payload = {
         email: step1Data.email,
         verification_token: verificationToken,
-        ...values,
+        dob: values.dob,
+        parent_phone: values.parent_phone,
+        city: values.city,
+        college: values.college,
+        branch: values.branch,
+        degree_level: values.degree_level,
+        graduation_year: values.graduation_year,
+        current_year: values.current_year,
+        batch_type_code: values.batch_type_code,
+        program_slug: values.program_slug || "",
+        why_join: values.why_join,
+        terms_agreed: values.terms_agreed,
       };
-      const res = await registrationAPI.step2(payload);
-      const data = res.data?.data || res.data;
-      setRegistrationId(data.registration_id);
-      setRequiresFeeStep(data.requires_fee_step);
-      setRequiresPasswordSetup(data.requires_password_setup);
-      setCurrentStep(2);
-    } catch (err) {
-      message.error(apiErrorMessage(err, "Failed to save your details. Please try again."));
-    } finally {
-      setLoading(false);
-    }
-  };
+      const step2Res = await registrationAPI.step2(step2Payload);
+      const step2Data = step2Res.data?.data || step2Res.data;
 
-  const handleStep3 = async (values) => {
-    setLoading(true);
-    try {
-      const payload = {
-        registration_id: registrationId,
+      const step3Payload = {
+        registration_id: step2Data.registration_id,
         email: step1Data.email,
         total_amount: requiresFeeStep ? values.total_amount : 0,
         registration_fee_paying: requiresFeeStep ? values.registration_fee_paying : 0,
         consent_policy_version: CONSENT_POLICY_VERSION,
       };
       if (requiresPasswordSetup) {
-        payload.password = values.password;
-        payload.confirm_password = values.confirm_password;
+        step3Payload.password = values.password;
+        step3Payload.confirm_password = values.confirm_password;
       }
-      const res = await registrationAPI.step3(payload);
-      const data = res.data?.data || res.data;
-      setStudentId(data.student_id);
+      const step3Res = await registrationAPI.step3(step3Payload);
+      const step3Data = step3Res.data?.data || step3Res.data;
+      setStudentId(step3Data.student_id);
       setDone(true);
     } catch (err) {
       message.error(apiErrorMessage(err, "Could not complete your registration. Please try again."));
@@ -234,9 +236,14 @@ export default function RegisterPage() {
               <Button type="text" icon={<CopyOutlined />} onClick={copyStudentId} />
             </div>
           </div>
-          <Button type="primary" onClick={() => navigate("/signin")} block>
-            Sign In
-          </Button>
+          <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
+            <Button type="primary" onClick={() => navigate("/signin")}>
+              Sign In
+            </Button>
+            <Button onClick={() => navigate("/programs")}>
+              Browse Programs
+            </Button>
+          </div>
         </Card>
       </div>
     );
@@ -264,9 +271,9 @@ export default function RegisterPage() {
         <Steps
           current={currentStep}
           items={[
-            { title: "Personal & Academic" },
-            { title: "Program & Batch" },
-            { title: "Fees & Confirm" },
+            { title: "Basic Info" },
+            { title: "Profile Details" },
+            { title: "Done" },
           ]}
           style={{ marginBottom: 32 }}
         />
@@ -301,7 +308,7 @@ export default function RegisterPage() {
 
         {currentStep === 0 && !requiresVerification && (
           <Card style={{ borderRadius: 12 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Personal & Academic Details</h2>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Basic Information</h2>
             <p style={{ color: "#666", marginBottom: 24 }}>Tell us who you are</p>
 
             <Form
@@ -364,13 +371,13 @@ export default function RegisterPage() {
           </Card>
         )}
 
-        {/* Step 2: Academic details + dynamic Program & Batch selection */}
+        {/* Step 2: Profile Details — academic + program/batch + (dynamic) fee + password */}
         {currentStep === 1 && (
           <Card style={{ borderRadius: 12 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Program & Batch Details</h2>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Profile Details</h2>
             <p style={{ color: "#666", marginBottom: 24 }}>Help us match you with the right program</p>
 
-            <Form form={step2Form} layout="vertical" onFinish={handleStep2} size="large">
+            <Form form={detailsForm} layout="vertical" onFinish={handleDetailsSubmit} size="large">
               <div style={{ marginBottom: 8 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
                   <HomeOutlined style={{ color: "#00B4D8" }} /> Personal
@@ -453,6 +460,7 @@ export default function RegisterPage() {
                   <Select
                     placeholder="Select a program"
                     loading={programsLoading}
+                    onChange={setSelectedProgramSlug}
                     options={programs.map((p) => ({ value: p.slug, label: p.name }))}
                   />
                 </Form.Item>
@@ -465,44 +473,13 @@ export default function RegisterPage() {
                 <Input.TextArea rows={3} placeholder="Tell us about your goals..." />
               </Form.Item>
 
-              <Form.Item
-                name="terms_agreed"
-                valuePropName="checked"
-                rules={[{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject("You must agree to the terms")) }]}
-              >
-                <Checkbox>
-                  I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and{" "}
-                  <Link to="/privacy" target="_blank">Privacy Policy</Link>
-                </Checkbox>
-              </Form.Item>
-
-              <Form.Item>
-                <div style={{ display: "flex", gap: 12 }}>
-                  <Button onClick={() => setCurrentStep(0)} style={{ flex: "0 0 auto" }}>
-                    <ArrowLeftOutlined /> Back
-                  </Button>
-                  <Button type="primary" htmlType="submit" block loading={loading}>
-                    Continue <ArrowRightOutlined />
-                  </Button>
-                </div>
-              </Form.Item>
-            </Form>
-          </Card>
-        )}
-
-        {/* Step 3: Fees & confirmation */}
-        {currentStep === 2 && (
-          <Card style={{ borderRadius: 12 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 4 }}>Fees & Confirmation</h2>
-            <p style={{ color: "#666", marginBottom: 24 }}>
-              {requiresFeeStep
-                ? "Enter the agreed total amount and what you're paying now."
-                : "This program has no fee — just confirm to finish."}
-            </p>
-
-            <Form form={step3Form} layout="vertical" onFinish={handleStep3} size="large">
               {requiresFeeStep && (
                 <>
+                  <div style={{ marginBottom: 8, marginTop: 16 }}>
+                    <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
+                      <BankOutlined style={{ color: "#00B4D8" }} /> Registration Fee
+                    </h3>
+                  </div>
                   <Form.Item
                     name="total_amount"
                     label="Total Amount (agreed with Algonex)"
@@ -532,7 +509,7 @@ export default function RegisterPage() {
 
               {requiresPasswordSetup && (
                 <>
-                  <div style={{ marginBottom: 8 }}>
+                  <div style={{ marginBottom: 8, marginTop: 16 }}>
                     <h3 style={{ fontSize: 16, fontWeight: 600, color: "#2c3e50", marginBottom: 16, display: "flex", alignItems: "center", gap: 8 }}>
                       <LockOutlined style={{ color: "#00B4D8" }} /> Set Up Your Password
                     </h3>
@@ -567,20 +544,19 @@ export default function RegisterPage() {
               )}
 
               <Form.Item
-                name="consent_confirm"
+                name="terms_agreed"
                 valuePropName="checked"
-                rules={[{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject("Please confirm to finish")) }]}
+                rules={[{ validator: (_, v) => (v ? Promise.resolve() : Promise.reject("You must agree to the terms")) }]}
               >
                 <Checkbox>
-                  I confirm the details above are accurate and reconfirm my agreement to the{" "}
-                  <Link to="/terms" target="_blank">Terms of Service</Link> and{" "}
-                  <Link to="/privacy" target="_blank">Privacy Policy</Link>.
+                  I agree to the <Link to="/terms" target="_blank">Terms of Service</Link> and{" "}
+                  <Link to="/privacy" target="_blank">Privacy Policy</Link>
                 </Checkbox>
               </Form.Item>
 
               <Form.Item>
                 <div style={{ display: "flex", gap: 12 }}>
-                  <Button onClick={() => setCurrentStep(1)} style={{ flex: "0 0 auto" }}>
+                  <Button onClick={() => setCurrentStep(0)} style={{ flex: "0 0 auto" }}>
                     <ArrowLeftOutlined /> Back
                   </Button>
                   <Button type="primary" htmlType="submit" block loading={loading}>

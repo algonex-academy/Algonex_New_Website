@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const API_BASE = "http://localhost:8000/api/v1";
+const API_BASE = process.env.VITE_API_URL || "http://localhost:8000/api/v1";
 
 async function fillStep1(page, { firstName = "RegTest", lastName = "User", email, phone = "9876543210" } = {}) {
   await page.goto("/register");
@@ -9,7 +9,7 @@ async function fillStep1(page, { firstName = "RegTest", lastName = "User", email
   await page.getByPlaceholder("you@example.com").fill(email);
   await page.getByPlaceholder("+91 98765 43210").fill(phone);
   await page.getByRole("button", { name: /Continue/ }).click();
-  await expect(page.getByRole("heading", { name: "Program & Batch Details" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Profile Details" })).toBeVisible({ timeout: 20000 });
 }
 
 async function fillStep2Academic(page) {
@@ -21,8 +21,8 @@ async function fillStep2Academic(page) {
   await page.getByPlaceholder(/3rd Year/).fill("3rd Year");
 }
 
-test.describe("3-Step Registration Wizard", () => {
-  test("step indicator shows 3 steps", async ({ page }) => {
+test.describe("2-Step Registration Wizard", () => {
+  test("step indicator shows 3 steps (Basic Info, Profile Details, Done)", async ({ page }) => {
     await page.goto("/register");
     await expect(page.locator(".ant-steps")).toBeVisible();
     await expect(page.locator(".ant-steps-item")).toHaveCount(3);
@@ -78,7 +78,7 @@ test.describe("3-Step Registration Wizard", () => {
 
   test("step 2 validation: required fields", async ({ page }) => {
     await fillStep1(page, { email: `s2val_${Date.now()}@test.com` });
-    await page.getByRole("button", { name: /Continue/ }).click();
+    await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Please enter your date of birth")).toBeVisible();
     await expect(page.getByText("Please enter a parent/guardian contact number")).toBeVisible();
     await expect(page.getByText("Please enter your city/location")).toBeVisible();
@@ -110,29 +110,52 @@ test.describe("3-Step Registration Wizard", () => {
     await page.locator("#batch_type_code").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
     await page.locator("#why_join").fill("I want to build real projects.");
-    await page.locator("#terms_agreed").check();
-    await page.getByRole("button", { name: /Continue/ }).click();
 
-    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByText("This program has no fee")).toBeVisible();
+    // No program selected for Campus Crew — no fee section should appear.
+    await expect(page.locator("#total_amount")).toHaveCount(0);
+
     await page.locator("#password").fill("SecurePass123!");
     await page.locator("#confirm_password").fill("SecurePass123!");
-    await page.locator("#consent_confirm").check();
+    await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
 
     await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/^\d{2}CREW\d{6}$/)).toBeVisible();
   });
 
-  test("fee step rejects a registration fee greater than the total amount", async ({ page }) => {
+  test("selecting a paid program reveals the fee section inline, no extra step", async ({ page }) => {
     const res = await page.request.get(`${API_BASE}/courses/?batch_type=ELITE`);
     const data = await res.json();
     const programs = (data.data?.results || data.results || data.data || data || []).filter(
       (p) => Number(p.price) > 0
     );
-    test.skip(!programs.length, "No seeded paid ELITE program to test the fee step against");
+    test.skip(!programs.length, "No seeded paid ELITE program to test the fee section against");
 
     await fillStep1(page, { email: `fee_${Date.now()}@test.com` });
+    await fillStep2Academic(page);
+    await page.locator("#batch_type_code").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "ELITE" }).click();
+    await expect(page.locator(".ant-select-dropdown")).toBeHidden();
+
+    await expect(page.locator("#total_amount")).toHaveCount(0);
+
+    await page.locator("#program_slug").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: programs[0].name }).click();
+
+    await expect(page.getByText("Registration Fee", { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.locator("#total_amount")).toBeVisible();
+    await expect(page.locator("#registration_fee_paying")).toBeVisible();
+  });
+
+  test("fee section rejects a registration fee greater than the total amount", async ({ page }) => {
+    const res = await page.request.get(`${API_BASE}/courses/?batch_type=ELITE`);
+    const data = await res.json();
+    const programs = (data.data?.results || data.results || data.data || data || []).filter(
+      (p) => Number(p.price) > 0
+    );
+    test.skip(!programs.length, "No seeded paid ELITE program to test the fee section against");
+
+    await fillStep1(page, { email: `feereject_${Date.now()}@test.com` });
     await fillStep2Academic(page);
     await page.locator("#batch_type_code").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "ELITE" }).click();
@@ -140,47 +163,37 @@ test.describe("3-Step Registration Wizard", () => {
     await page.locator("#program_slug").click();
     await page.locator(".ant-select-item-option").filter({ hasText: programs[0].name }).click();
     await page.locator("#why_join").fill("Learn full stack development.");
-    await page.locator("#terms_agreed").check();
-    await page.getByRole("button", { name: /Continue/ }).click();
 
-    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
+    await expect(page.locator("#total_amount")).toBeVisible({ timeout: 5000 });
     await page.locator("#total_amount").fill("1000");
     await page.locator("#registration_fee_paying").fill("5000");
     await page.locator("#password").fill("SecurePass123!");
     await page.locator("#confirm_password").fill("SecurePass123!");
-    await page.locator("#consent_confirm").check();
+    await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Cannot exceed the total amount")).toBeVisible();
   });
 
-  test("step 3 requires a password for a first-time identity", async ({ page }) => {
+  test("Profile Details requires a password for a first-time identity", async ({ page }) => {
     await fillStep1(page, { firstName: "PwReqTest", email: `pwreq_${Date.now()}@test.com` });
     await fillStep2Academic(page);
     await page.locator("#batch_type_code").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
     await page.locator("#why_join").fill("Learn.");
     await page.locator("#terms_agreed").check();
-    await page.getByRole("button", { name: /Continue/ }).click();
-
-    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
-    await page.locator("#consent_confirm").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Please enter a password")).toBeVisible();
   });
 
-  test("step 3 rejects mismatched password confirmation", async ({ page }) => {
+  test("Profile Details rejects mismatched password confirmation", async ({ page }) => {
     await fillStep1(page, { firstName: "PwMismatch", email: `pwmismatch_${Date.now()}@test.com` });
     await fillStep2Academic(page);
     await page.locator("#batch_type_code").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
     await page.locator("#why_join").fill("Learn.");
-    await page.locator("#terms_agreed").check();
-    await page.getByRole("button", { name: /Continue/ }).click();
-
-    await expect(page.getByRole("heading", { name: "Fees & Confirmation" })).toBeVisible({ timeout: 20000 });
     await page.locator("#password").fill("SecurePass123!");
     await page.locator("#confirm_password").fill("DifferentPass456!");
-    await page.locator("#consent_confirm").check();
+    await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Passwords do not match")).toBeVisible();
   });
@@ -191,17 +204,32 @@ test.describe("3-Step Registration Wizard", () => {
     await page.locator("#batch_type_code").click();
     await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
     await page.locator("#why_join").fill("Learn.");
-    await page.locator("#terms_agreed").check();
-    await page.getByRole("button", { name: /Continue/ }).click();
     await page.locator("#password").fill("SecurePass123!");
     await page.locator("#confirm_password").fill("SecurePass123!");
-    await page.locator("#consent_confirm").check();
+    await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
     await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
 
     const successCard = page.locator(".ant-card").filter({ hasText: "Registration Complete!" });
     await successCard.getByRole("button", { name: "Sign In" }).click();
     await page.waitForURL(/signin/);
+  });
+
+  test("success screen: 'Browse Programs' → /programs", async ({ page }) => {
+    await fillStep1(page, { firstName: "BrowseTest", email: `browse_${Date.now()}@test.com` });
+    await fillStep2Academic(page);
+    await page.locator("#batch_type_code").click();
+    await page.locator(".ant-select-item-option").filter({ hasText: "Campus Crew" }).click();
+    await page.locator("#why_join").fill("Learn.");
+    await page.locator("#password").fill("SecurePass123!");
+    await page.locator("#confirm_password").fill("SecurePass123!");
+    await page.locator("#terms_agreed").check();
+    await page.getByRole("button", { name: /Complete Registration/ }).click();
+    await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+
+    const successCard = page.locator(".ant-card").filter({ hasText: "Registration Complete!" });
+    await successCard.getByRole("button", { name: "Browse Programs" }).click();
+    await page.waitForURL(/programs/);
   });
 
   test("pre-selected program via ?program=slug auto-selects its batch type", async ({ page }) => {
