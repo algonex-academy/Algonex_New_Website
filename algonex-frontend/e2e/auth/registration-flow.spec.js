@@ -9,7 +9,7 @@ async function fillStep1(page, { firstName = "RegTest", lastName = "User", email
   await page.getByPlaceholder("you@example.com").fill(email);
   await page.getByPlaceholder("+91 98765 43210").fill(phone);
   await page.getByRole("button", { name: /Continue/ }).click();
-  await expect(page.getByRole("heading", { name: "Profile Details" })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Section B: Personal & Academic Details" })).toBeVisible({ timeout: 20000 });
 }
 
 async function fillStep2Academic(page) {
@@ -119,7 +119,7 @@ test.describe("2-Step Registration Wizard", () => {
     await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
 
-    await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Registration Confirmed!")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/^\d{2}CREW\d{6}$/)).toBeVisible();
   });
 
@@ -142,7 +142,7 @@ test.describe("2-Step Registration Wizard", () => {
     await page.locator("#program_slug").click();
     await page.locator(".ant-select-item-option").filter({ hasText: programs[0].name }).click();
 
-    await expect(page.getByText("Registration Fee", { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("Section D: Payment Gateway", { exact: true })).toBeVisible({ timeout: 5000 });
     await expect(page.locator("#total_amount")).toBeVisible();
     await expect(page.locator("#registration_fee_paying")).toBeVisible();
   });
@@ -208,9 +208,9 @@ test.describe("2-Step Registration Wizard", () => {
     await page.locator("#confirm_password").fill("SecurePass123!");
     await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
-    await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Registration Confirmed!")).toBeVisible({ timeout: 15000 });
 
-    const successCard = page.locator(".ant-card").filter({ hasText: "Registration Complete!" });
+    const successCard = page.getByTestId("registration-success");
     await successCard.getByRole("button", { name: "Sign In" }).click();
     await page.waitForURL(/signin/);
   });
@@ -225,9 +225,9 @@ test.describe("2-Step Registration Wizard", () => {
     await page.locator("#confirm_password").fill("SecurePass123!");
     await page.locator("#terms_agreed").check();
     await page.getByRole("button", { name: /Complete Registration/ }).click();
-    await expect(page.getByText("Registration Complete!")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Registration Confirmed!")).toBeVisible({ timeout: 15000 });
 
-    const successCard = page.locator(".ant-card").filter({ hasText: "Registration Complete!" });
+    const successCard = page.getByTestId("registration-success");
     await successCard.getByRole("button", { name: "Browse Programs" }).click();
     await page.waitForURL(/programs/);
   });
