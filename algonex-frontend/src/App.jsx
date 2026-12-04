@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 
-import { ConfigProvider, App as AntApp } from 'antd';
+import { ConfigProvider, App as AntApp, Spin } from 'antd';
 import { theme } from './theme/theme';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
@@ -12,51 +12,51 @@ import AnnouncementBanner from './components/AnnouncementBanner';
 
 // Public pages
 import Home from './components/Pages/Home';
-import CourseListPage from './pages/courses/CourseListPage';
-import CourseDetailPage from './pages/courses/CourseDetailPage';
-import Events from './components/Pages/Events';
-import EventDetailPage from './pages/events/EventDetailPage';
-import AboutUs from './components/Pages/AboutUs';
-import Contact from './components/Pages/Contact';
-import JobListPage from './pages/careers/JobListPage';
-import JobDetailPage from './pages/careers/JobDetailPage';
-import CaseStudyListPage from './pages/portfolio/CaseStudyListPage';
-import CaseStudyDetailPage from './pages/portfolio/CaseStudyDetailPage';
+const CourseListPage = lazy(() => import('./pages/courses/CourseListPage'));
+const CourseDetailPage = lazy(() => import('./pages/courses/CourseDetailPage'));
+const Events = lazy(() => import('./components/Pages/Events'));
+const EventDetailPage = lazy(() => import('./pages/events/EventDetailPage'));
+const AboutUs = lazy(() => import('./components/Pages/AboutUs'));
+const Contact = lazy(() => import('./components/Pages/Contact'));
+const JobListPage = lazy(() => import('./pages/careers/JobListPage'));
+const JobDetailPage = lazy(() => import('./pages/careers/JobDetailPage'));
+const CaseStudyListPage = lazy(() => import('./pages/portfolio/CaseStudyListPage'));
+const CaseStudyDetailPage = lazy(() => import('./pages/portfolio/CaseStudyDetailPage'));
 
 // Auth pages
-import LoginPage from './pages/auth/LoginPage';
-import SignupPage from './pages/auth/SignupPage';
-import RegisterPage from './pages/auth/RegisterPage';
-import SetPasswordPage from './pages/auth/SetPasswordPage';
-import ProfilePage from './pages/auth/ProfilePage';
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
-import OAuthCallbackPage from './pages/auth/OAuthCallbackPage';
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const SignupPage = lazy(() => import('./pages/auth/SignupPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const SetPasswordPage = lazy(() => import('./pages/auth/SetPasswordPage'));
+const ProfilePage = lazy(() => import('./pages/auth/ProfilePage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const OAuthCallbackPage = lazy(() => import('./pages/auth/OAuthCallbackPage'));
 
 // Programs
-import ProgramListPage from './pages/programs/ProgramListPage';
-import ProgramDetailPage from './pages/programs/ProgramDetailPage';
-import TrainingPage from './pages/programs/TrainingPage';
-import InternshipPage from './pages/programs/InternshipPage';
-import FellowshipPage from './pages/programs/FellowshipPage';
-import CampusCrewPage from './pages/programs/CampusCrewPage';
-import CampusCrewRegistrationPage from './pages/programs/CampusCrewRegistrationPage';
+const ProgramListPage = lazy(() => import('./pages/programs/ProgramListPage'));
+const ProgramDetailPage = lazy(() => import('./pages/programs/ProgramDetailPage'));
+const TrainingPage = lazy(() => import('./pages/programs/TrainingPage'));
+const InternshipPage = lazy(() => import('./pages/programs/InternshipPage'));
+const FellowshipPage = lazy(() => import('./pages/programs/FellowshipPage'));
+const CampusCrewPage = lazy(() => import('./pages/programs/CampusCrewPage'));
+const CampusCrewRegistrationPage = lazy(() => import('./pages/programs/CampusCrewRegistrationPage'));
 
 
 // Protected pages
-import MyCoursesPage from './pages/courses/MyCoursesPage';
-import MyEventsPage from './pages/events/MyEventsPage';
-import MyApplicationsPage from './pages/careers/MyApplicationsPage';
+const MyCoursesPage = lazy(() => import('./pages/courses/MyCoursesPage'));
+const MyEventsPage = lazy(() => import('./pages/events/MyEventsPage'));
+const MyApplicationsPage = lazy(() => import('./pages/careers/MyApplicationsPage'));
 
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import SkillQuiz from './components/quiz/SkillQuiz';
-import AlumniPage from './pages/alumni/AlumniPage';
-import ProjectDetailPage from './pages/alumni/ProjectDetailPage';
-import PrivacyPage from './pages/PrivacyPage';
-import TermsPage from './pages/TermsPage';
-import NotFoundPage from './pages/NotFoundPage';
-import CertificateVerification from './pages/CertificateVerification';
-import CertificateSearchPage from './pages/CertificateSearchPage';
-import AdminBackupPage from './pages/admin/AdminBackupPage';
+const SkillQuiz = lazy(() => import('./components/quiz/SkillQuiz'));
+const AlumniPage = lazy(() => import('./pages/alumni/AlumniPage'));
+const ProjectDetailPage = lazy(() => import('./pages/alumni/ProjectDetailPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const CertificateVerification = lazy(() => import('./pages/CertificateVerification'));
+const CertificateSearchPage = lazy(() => import('./pages/CertificateSearchPage'));
+const AdminBackupPage = lazy(() => import('./pages/admin/AdminBackupPage'));
 
 const ExternalAdminRedirect = () => {
   useEffect(() => {
@@ -78,6 +78,7 @@ const App = () => {
               <Navbar />
               <div style={{ flex: 1 }}>
                 <ErrorBoundary>
+                  <Suspense fallback={<div style={{ textAlign: 'center', padding: 80 }}><Spin size="large" /></div>}>
                   <Routes>
                     {/* Public */}
                     <Route path="/" element={<Home />} />
@@ -134,6 +135,7 @@ const App = () => {
                     {/* 404 */}
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
+                  </Suspense>
                 </ErrorBoundary>
               </div>
               <Footer />

@@ -9,7 +9,7 @@ def get_published_programs():
     return Program.objects.filter(
         is_published=True,
         course_type__in=["fellowship", "internship"]
-    ).annotate(
+    ).select_related("batch_type").annotate(
         registration_count=Count("student_registrations"),
     ).order_by("-is_featured", "-created_at")
 

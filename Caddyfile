@@ -33,10 +33,15 @@
         file_server
     }
 
-    # Media files (uploads) — served directly by Caddy
+    # Media files (uploads) — proxied to the S3 bucket so they are same-origin
+    # (the gallery loads them in CORS mode) and cached by Cloudflare.
     handle /media/* {
-        root * /srv
-        file_server
+        reverse_proxy https://algonex-media-storage.s3.amazonaws.com {
+            header_up Host {upstream_hostport}
+            # S3 rejects requests carrying an Authorization header it does not understand.
+            header_up -Authorization
+            header_up -Cookie
+        }
     }
 
     # React Frontend — Reverse proxy to frontend Nginx container

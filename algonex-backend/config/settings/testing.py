@@ -21,6 +21,9 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 
 MEDIA_ROOT = BASE_DIR / "test_media"
 
+# No-op cache so cache_page responses can't leak between tests
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}}
+
 # Disable throttling in tests
 REST_FRAMEWORK = {
     **REST_FRAMEWORK,  # noqa: F405

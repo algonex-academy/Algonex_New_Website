@@ -68,7 +68,10 @@ class Event(TimestampMixin, SlugMixin, models.Model):
 
     @property
     def spots_left(self):
-        confirmed = self.registrations.filter(status="confirmed").count()
+        # Use the selector's confirmed_count annotation when present (list view) to avoid N+1.
+        confirmed = getattr(self, "confirmed_count", None)
+        if confirmed is None:
+            confirmed = self.registrations.filter(status="confirmed").count()
         return max(0, self.capacity - confirmed)
 
     @property

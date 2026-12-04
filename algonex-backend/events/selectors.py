@@ -4,7 +4,7 @@ from .models import Event, Registration
 
 def get_published_events(*, filters=None):
     """Return published events with registration counts."""
-    qs = Event.objects.filter(is_published=True).annotate(
+    qs = Event.objects.filter(is_published=True).prefetch_related("media").annotate(
         confirmed_count=Count("registrations", filter=Q(registrations__status="confirmed")),
     )
 

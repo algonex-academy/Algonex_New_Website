@@ -6,6 +6,8 @@ from rest_framework.viewsets import ModelViewSet, GenericViewSet
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 
 from django.db import models
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from django.shortcuts import get_object_or_404
 
 from .models import Course, Enrollment, FAQ, Certificate
@@ -28,6 +30,8 @@ from common.pagination import StandardPagination
 from common.permissions import IsAdmin
 
 
+# Public list is identical for every caller (no request.user in queryset/serializer).
+@method_decorator(cache_page(300), name="list")
 class CourseViewSet(ModelViewSet):
     """
     Public: list/retrieve published courses.
@@ -181,6 +185,7 @@ class OutcomePagination(StandardPagination):
     page_size = 20
 
 
+@method_decorator(cache_page(300), name="list")
 class StudentOutcomeViewSet(ListModelMixin, GenericViewSet):
     """Public read-only endpoint for published student outcomes."""
     serializer_class = StudentOutcomeSerializer

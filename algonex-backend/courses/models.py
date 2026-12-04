@@ -108,7 +108,10 @@ class Course(TimestampMixin, SlugMixin, models.Model):
 
     @property
     def registration_count(self):
-        return self.__dict__.get("_registration_count", self.student_registrations.count())
+        # The default arg of dict.get() is evaluated eagerly, so check first to avoid an N+1 count.
+        if "_registration_count" in self.__dict__:
+            return self.__dict__["_registration_count"]
+        return self.student_registrations.count()
 
     @registration_count.setter
     def registration_count(self, value):
