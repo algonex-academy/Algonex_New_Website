@@ -39,3 +39,11 @@ def test_featured_project_returns_external_thumbnail_unchanged(course):
     data = APIClient().get("/api/v1/projects/featured/").data["data"]
 
     assert data[0]["thumbnail"] == EXTERNAL
+
+
+def test_chatbot_tools_return_external_image_url_unchanged(course):
+    from buddy.tools import _image_url
+
+    assert _image_url(course.image) == EXTERNAL
+    assert _image_url(Course(image="courses/images/a.png").image).endswith("/media/courses/images/a.png")
+    assert _image_url(Course().image) is None
