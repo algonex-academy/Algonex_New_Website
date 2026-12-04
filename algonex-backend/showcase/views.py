@@ -1,3 +1,5 @@
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from rest_framework import viewsets, mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -17,6 +19,7 @@ class ShowcasePagination(StandardPagination):
     page_size = 20
 
 
+@method_decorator(cache_page(300), name="featured")
 class AlumniViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """Public read-only endpoint for alumni profiles."""
     serializer_class = AlumniProfileSerializer
@@ -38,6 +41,7 @@ class AlumniViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         return Response({"status": "success", "data": serializer.data})
 
 
+@method_decorator(cache_page(300), name="featured")
 class StudentProjectViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin,
     mixins.CreateModelMixin, viewsets.GenericViewSet

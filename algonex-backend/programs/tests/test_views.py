@@ -71,6 +71,24 @@ class TestProgramListView(TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["title"], "Internship")
 
+    def test_list_query_count_does_not_scale_with_rows(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        spark = BatchType.objects.get(code="SPARK")
+
+        def list_queries(expected_rows):
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.get("/api/v1/programs/")
+            self.assertEqual(len(response.json()["data"]["results"]), expected_rows)
+            return len(ctx)
+
+        for i in range(3):
+            _create_program(name=f"P{i}", batch_type=spark)
+        small = list_queries(3)
+        for i in range(3, 6):
+            _create_program(name=f"P{i}", batch_type=spark)
+        self.assertEqual(list_queries(6), small)
+
 
 class TestProgramDetailView(TestCase):
     def setUp(self):

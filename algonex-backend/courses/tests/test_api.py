@@ -1,4 +1,5 @@
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from courses.models import Course, Tag, Enrollment, Certificate
@@ -77,6 +78,57 @@ class TestCourseListAPI(CourseAPITestMixin, TestCase):
         self.assertEqual(results[0]["slug"], "test-course")
         self.assertEqual(results[0]["batch_type"], "SPARK")
 
+    def test_list_query_count_does_not_scale_with_rows(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from programs.models import BatchType
+        spark = BatchType.objects.get(code="SPARK")
+
+        def add_courses(start):
+            for i in range(start, start + 3):
+                c = Course.objects.create(
+                    instructor=self.instructor, name=f"C{i}", description="D",
+                    duration="5 days", price="500.00", is_published=True, batch_type=spark,
+                )
+                c.media.create(image=f"https://example.com/{i}.jpg")
+
+        def list_queries(expected_rows):
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.get("/api/v1/courses/")
+            self.assertEqual(len(response.data["data"]["results"]), expected_rows)
+            return len(ctx)
+
+        add_courses(0)
+        small = list_queries(4)
+        add_courses(3)
+        self.assertEqual(list_queries(7), small)
+
+
+
+@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
+class TestCourseListResponseCache(CourseAPITestMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def test_list_is_cached_and_identical_for_logged_in_user(self):
+        first = self.client.get("/api/v1/courses/")
+        self.assertEqual(first.status_code, 200)
+        self.assertIn("max-age=300", first["Cache-Control"])
+
+        with self.assertNumQueries(0):
+            second = self.client.get("/api/v1/courses/")
+        self.assertEqual(second.content, first.content)
+
+        self.login_as(self.student)
+        with self.assertNumQueries(1):  # only the JWT user lookup; the body comes from cache
+            authed = self.client.get("/api/v1/courses/")
+        self.assertEqual(authed.status_code, 200)
+        self.assertEqual(authed.content, first.content)
 
 class TestCourseDetailAPI(CourseAPITestMixin, TestCase):
     def test_get_course_detail(self):

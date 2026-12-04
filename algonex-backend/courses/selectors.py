@@ -4,7 +4,7 @@ from .models import Course, Enrollment, StudentOutcome
 
 def get_published_courses(*, filters=None):
     """Return published courses with student_count, average_rating, review_count."""
-    qs = Course.objects.filter(is_published=True).select_related("instructor").prefetch_related("skills")
+    qs = Course.objects.filter(is_published=True).select_related("instructor", "batch_type").prefetch_related("skills", "media")
 
     if filters:
         if filters.get("level"):

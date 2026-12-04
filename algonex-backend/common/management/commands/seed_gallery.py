@@ -1,5 +1,6 @@
 import os
-import shutil
+from django.core.files import File
+from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand
 from django.conf import settings
 
@@ -25,15 +26,12 @@ class Command(BaseCommand):
         from common.models import Gallery
 
         seed_dir = os.path.join(settings.BASE_DIR, "fixtures", "gallery_seed")
-        media_uploads = os.path.join(settings.MEDIA_ROOT, "uploads")
 
         if not os.path.exists(seed_dir):
             self.stdout.write(self.style.ERROR(
                 f"Seed directory not found: {seed_dir}"
             ))
             return
-
-        os.makedirs(media_uploads, exist_ok=True)
 
         count = 0
         for item in GALLERY_SEED:
@@ -42,13 +40,14 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"  Skipping missing file: {item['file']}"))
                 continue
 
-            # Copy to media/uploads/
-            dst = os.path.join(media_uploads, item["file"])
-            if not os.path.exists(dst):
-                shutil.copy2(src, dst)
+            # Save through the storage backend so the file lands on S3 in
+            # production (a plain disk copy leaves the DB row pointing at nothing).
+            db_path = f"uploads/{item['file']}"
+            if not default_storage.exists(db_path):
+                with open(src, "rb") as f:
+                    default_storage.save(db_path, File(f))
 
             # Check if this image already exists in database using get_or_create
-            db_path = f"uploads/{item['file']}"
             gallery_item, created = Gallery.objects.get_or_create(
                 image=db_path,
                 defaults={"title": item["title"]}

@@ -53,6 +53,30 @@ class TestEventListAPI(EventAPITestMixin, TestCase):
         response = self.client.get("/api/v1/events/")
         self.assertEqual(len(response.data["data"]["results"]), 1)
 
+    def test_list_query_count_does_not_scale_with_rows(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def add_events(start):
+            for i in range(start, start + 3):
+                e = _create_event(title=f"E{i}", slug=f"e{i}")
+                e.media.create(image=f"https://example.com/{i}.jpg")
+                Registration.objects.create(event=e, email=f"r{i}@test.com", status="confirmed")
+
+        def list_queries(expected_rows):
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.get("/api/v1/events/")
+            results = response.data["data"]["results"]
+            self.assertEqual(len(results), expected_rows)
+            e0 = next(r for r in results if r["slug"] == "e0")
+            self.assertEqual((e0["spots_left"], e0["confirmed_count"]), (49, 1))
+            return len(ctx)
+
+        add_events(0)
+        small = list_queries(4)
+        add_events(3)
+        self.assertEqual(list_queries(7), small)
+
 
 class TestEventDetailAPI(EventAPITestMixin, TestCase):
     def test_get_event_detail(self):

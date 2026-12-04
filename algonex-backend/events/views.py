@@ -6,6 +6,8 @@ from rest_framework.viewsets import ModelViewSet, GenericViewSet
 from rest_framework.mixins import ListModelMixin
 
 from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 
 from .models import Event, Registration
 from .serializers import (
@@ -20,6 +22,8 @@ from .selectors import get_published_events, get_event_detail, get_user_registra
 from common.permissions import IsAdmin
 
 
+# Only list is cached: retrieve exposes per-user registration status / meeting_link.
+@method_decorator(cache_page(300), name="list")
 class EventViewSet(ModelViewSet):
     """
     Public: list/retrieve published events & register (no login required).

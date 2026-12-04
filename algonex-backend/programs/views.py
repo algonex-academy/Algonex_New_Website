@@ -2,6 +2,8 @@ import uuid
 import secrets
 from django.conf import settings
 from django.core.mail import send_mail
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from rest_framework import status, generics
 from rest_framework.permissions import IsAuthenticatedOrReadOnly, AllowAny
 from rest_framework.views import APIView
@@ -148,6 +150,7 @@ class CampusCrewAdminViewSet(ModelViewSet):
     filterset_fields = ["registration_type", "status", "student_primary_interest", "college_primary_interest"]
 
 
+@method_decorator(cache_page(300), name="list")
 class ProgramViewSet(ModelViewSet):
     """
     Public: list/retrieve published programs.

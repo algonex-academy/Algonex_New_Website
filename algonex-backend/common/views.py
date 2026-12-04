@@ -2,6 +2,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import generics
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from django.db.models import Q, Count, Avg
 from django.contrib.auth import get_user_model
 User = get_user_model()
@@ -87,6 +89,7 @@ class PlatformSettingsView(APIView):
         })
 
 
+@method_decorator(cache_page(300), name="get")
 class ActiveBannerView(APIView):
     """
     GET /api/v1/banner/
@@ -225,6 +228,7 @@ class AdminStatsView(APIView):
         })
 
 
+@method_decorator(cache_page(300), name="get")
 class GeneralFAQListView(APIView):
     """
     GET /api/v1/faqs/
@@ -240,6 +244,7 @@ class GeneralFAQListView(APIView):
         return Response({"status": "success", "data": serializer.data})
 
 
+@method_decorator(cache_page(300), name="get")
 class GalleryImageListView(APIView):
     """
     GET /api/v1/gallery/
