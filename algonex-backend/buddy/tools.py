@@ -11,6 +11,13 @@ from typing import Optional
 from langchain_core.tools import tool
 
 
+def _image_url(image):
+    """URL of an image field; externally hosted URLs are stored as-is."""
+    if not image:
+        return None
+    return image.name if image.name.startswith(("http://", "https://")) else image.url
+
+
 # ---------------------------------------------------------------------------
 # Courses
 # ---------------------------------------------------------------------------
@@ -56,7 +63,7 @@ def get_courses(level: Optional[str] = None, is_trending: Optional[bool] = None)
             "skills": [s.name for s in c.skills.all()],
             "average_rating": round(c.average_rating, 1) if c.average_rating else None,
             "student_count": c.student_count or 0,
-            "image_url": c.image.url if c.image else None,
+            "image_url": _image_url(c.image),
         })
     return json.dumps({"courses": courses, "count": len(courses)})
 
@@ -128,7 +135,7 @@ def get_events(event_type: Optional[str] = None, status: Optional[str] = None) -
             "spots_left": e.spots_left,
             "is_full": e.is_full,
             "status": e.status,
-            "image_url": e.image.url if e.image else None,
+            "image_url": _image_url(e.image),
         })
     return json.dumps({"events": events, "count": len(events)})
 
@@ -219,7 +226,7 @@ def get_programs(program_type: Optional[str] = None) -> str:
             "is_accepting": p.is_accepting,
             "is_featured": p.is_featured,
             "description": p.description[:200] + "..." if len(p.description) > 200 else p.description,
-            "image_url": p.image.url if p.image else None,
+            "image_url": _image_url(p.image),
         })
     return json.dumps({"programs": programs, "count": len(programs)})
 

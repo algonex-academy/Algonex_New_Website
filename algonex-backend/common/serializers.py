@@ -1,3 +1,4 @@
+from django.db import models
 from rest_framework import serializers
 from .models import Media
 
@@ -13,6 +14,15 @@ class SmartImageField(serializers.ImageField):
         if name.startswith(("http://", "https://")):
             return name
         return super().to_representation(value)
+
+
+class SmartImageModelSerializer(serializers.ModelSerializer):
+    """ModelSerializer whose image fields pass externally hosted URLs through."""
+
+    serializer_field_mapping = {
+        **serializers.ModelSerializer.serializer_field_mapping,
+        models.ImageField: SmartImageField,
+    }
 
 
 class MediaSerializer(serializers.ModelSerializer):

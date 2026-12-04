@@ -18,7 +18,6 @@ import {
   LeftOutlined,
   RightOutlined,
 } from "@ant-design/icons";
-import { STACKS } from "../../constants/constant";
 import { coursesAPI } from "../../api/courses";
 import { eventsAPI } from "../../api/events";
 import { programsAPI } from "../../api/programs";
@@ -103,8 +102,6 @@ const GALLERY_ITEMS = [
 ];
 
 // Static fallback data for each slide type
-const FALLBACK_COURSE = STACKS.find((c) => c.isTrending) || STACKS[0];
-
 const FALLBACK_EVENT = {
   title: "Full Stack Web Development Workshop",
   slug: null,
@@ -370,7 +367,7 @@ function MainHeroSlide() {
 }
 
 function CourseSlide({ course, onHoverStart, onHoverEnd }) {
-  const c = course || FALLBACK_COURSE;
+  const c = course;
   return (
     <div>
       <section style={{ ...HERO_SECTION_STYLE, background: `linear-gradient(135deg, rgba(12, 18, 34, 0.55) 0%, rgba(10, 37, 64, 0.55) 50%, rgba(14, 58, 94, 0.55) 100%), url(${heroBg2}) center/cover no-repeat`, padding: "clamp(32px, 5vw, 64px) 24px" }}>
@@ -587,10 +584,7 @@ const ArrowButton = ({ direction, onClick }) => (
 );
 
 export default function Home() {
-  const [trendingCourses, setTrendingCourses] = useState(
-    STACKS.filter((c) => c.isTrending).slice(0, 4)
-  );
-  const [usingApiTrending, setUsingApiTrending] = useState(false);
+  const [trendingCourses, setTrendingCourses] = useState([]);
   const carouselRef = useRef(null);
 
   const pauseCarousel = useCallback(() => {
@@ -602,7 +596,7 @@ export default function Home() {
   }, []);
 
   const [heroData, setHeroData] = useState({
-    course: FALLBACK_COURSE,
+    course: null,
     event: FALLBACK_EVENT,
     program: FALLBACK_PROGRAM,
   });
@@ -628,19 +622,16 @@ export default function Home() {
     coursesAPI.list({ is_trending: true })
       .then((res) => {
         const results = res.data?.data?.results || res.data?.results || [];
-        if (results.length > 0) {
-          // CourseListSerializer exposes student_count/average_rating/review_count
-          // and no modules field (that's detail-only) — map to the shape CourseCard expects.
-          setTrendingCourses(
-            results.slice(0, 4).map((c) => ({
-              ...c,
-              students: c.student_count,
-              rating: c.average_rating,
-              reviews: c.review_count,
-            }))
-          );
-          setUsingApiTrending(true);
-        }
+        // CourseListSerializer exposes student_count/average_rating/review_count
+        // and no modules field (that's detail-only) — map to the shape CourseCard expects.
+        setTrendingCourses(
+          results.slice(0, 4).map((c) => ({
+            ...c,
+            students: c.student_count,
+            rating: c.average_rating,
+            reviews: c.review_count,
+          }))
+        );
       })
       .catch(() => {});
 
@@ -674,7 +665,7 @@ export default function Home() {
           effect="fade"
         >
           <MainHeroSlide />
-          <CourseSlide course={heroData.course} onHoverStart={pauseCarousel} onHoverEnd={resumeCarousel} />
+          {heroData.course && <CourseSlide course={heroData.course} onHoverStart={pauseCarousel} onHoverEnd={resumeCarousel} />}
           <EventSlide event={heroData.event} onHoverStart={pauseCarousel} onHoverEnd={resumeCarousel} />
           <ProgramSlide program={heroData.program} onHoverStart={pauseCarousel} onHoverEnd={resumeCarousel} />
         </Carousel>
@@ -686,6 +677,7 @@ export default function Home() {
       <OutcomesTicker />
 
       {/* Trending Courses */}
+      {trendingCourses.length > 0 && (
       <section style={{ background: "#f8fafc", padding: "64px 24px" }}>
         <div style={{ maxWidth: 1200, margin: "0 auto" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 32, flexWrap: "wrap", gap: 16 }}>
@@ -704,12 +696,13 @@ export default function Home() {
           <Row gutter={[24, 24]}>
             {trendingCourses.map((course) => (
               <Col key={course.id} xs={24} sm={12} lg={6}>
-                <CourseCard course={course} useSlug={usingApiTrending} />
+                <CourseCard course={course} useSlug />
               </Col>
             ))}
           </Row>
         </div>
       </section>
+      )}
 
       {/* Explore Learning Paths (WebGL Circular Gallery) */}
       <section style={{ background: "#0f172a", padding: "48px 24px", position: "relative", overflow: "hidden" }}>

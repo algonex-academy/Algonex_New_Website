@@ -7,7 +7,6 @@ import {
   TrophyOutlined,
 } from "@ant-design/icons";
 import { coursesAPI } from "../../api/courses";
-import { STACKS } from "../../constants/constant";
 import CourseCard from "../../components/courses/CourseCard";
 
 const LEVELS = ["All", "Beginner", "Intermediate", "Advanced"];
@@ -18,23 +17,13 @@ export default function CourseListPage() {
   const [showTrending, setShowTrending] = useState("All");
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [usingApi, setUsingApi] = useState(false);
 
-  // Try API first, fall back to static data
   useEffect(() => {
     coursesAPI.list()
       .then((res) => {
-        const results = res.data?.data?.results || res.data?.results || [];
-        if (results.length > 0) {
-          setCourses(results);
-          setUsingApi(true);
-        } else {
-          setCourses(STACKS);
-        }
+        setCourses(res.data?.data?.results || res.data?.results || []);
       })
-      .catch(() => {
-        setCourses(STACKS);
-      })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -137,7 +126,7 @@ export default function CourseListPage() {
           <Row gutter={[24, 28]}>
             {filtered.map((course) => (
               <Col key={course.id || course.slug} xs={24} sm={12} lg={8} xl={6}>
-                <CourseCard course={course} useSlug={usingApi} />
+                <CourseCard course={course} useSlug />
               </Col>
             ))}
           </Row>
