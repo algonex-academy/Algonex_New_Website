@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from common.serializers import SmartImageModelSerializer
 from courses.models import Course, Tag, StudentOutcome
 from courses.serializers import SkillSerializer
 from .models import StudentProject
@@ -10,7 +11,7 @@ class ShowcaseCourseSerializer(serializers.Serializer):
     slug = serializers.SlugField()
 
 
-class AlumniProfileSerializer(serializers.ModelSerializer):
+class AlumniProfileSerializer(SmartImageModelSerializer):
     course = ShowcaseCourseSerializer(read_only=True)
     name = serializers.CharField(source="student_name")
     current_company = serializers.CharField(source="company_name", default="")
@@ -25,7 +26,7 @@ class AlumniProfileSerializer(serializers.ModelSerializer):
         ]
 
 
-class StudentProjectListSerializer(serializers.ModelSerializer):
+class StudentProjectListSerializer(SmartImageModelSerializer):
     course = ShowcaseCourseSerializer(read_only=True)
     tech_tags = SkillSerializer(many=True, read_only=True)
 
@@ -37,7 +38,7 @@ class StudentProjectListSerializer(serializers.ModelSerializer):
         ]
 
 
-class StudentProjectDetailSerializer(serializers.ModelSerializer):
+class StudentProjectDetailSerializer(SmartImageModelSerializer):
     course = ShowcaseCourseSerializer(read_only=True)
     tech_tags = SkillSerializer(many=True, read_only=True)
 

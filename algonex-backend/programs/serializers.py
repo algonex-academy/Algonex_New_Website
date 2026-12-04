@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from common.serializers import SmartImageModelSerializer
 from .models import Program, CampusCrewRegistration, BatchType
 
 
@@ -8,7 +9,7 @@ class BatchTypeSerializer(serializers.ModelSerializer):
         fields = ["code", "display_name", "description", "requires_program"]
 
 
-class ProgramListSerializer(serializers.ModelSerializer):
+class ProgramListSerializer(SmartImageModelSerializer):
     title = serializers.CharField(source="name")
     program_type = serializers.CharField(source="course_type")
     is_accepting = serializers.BooleanField(read_only=True)
@@ -26,7 +27,7 @@ class ProgramListSerializer(serializers.ModelSerializer):
         ]
 
 
-class ProgramDetailSerializer(serializers.ModelSerializer):
+class ProgramDetailSerializer(SmartImageModelSerializer):
     title = serializers.CharField(source="name")
     program_type = serializers.CharField(source="course_type")
     is_accepting = serializers.BooleanField(read_only=True)

@@ -12,7 +12,6 @@ import {
   CheckCircleOutlined,
 } from "@ant-design/icons";
 import { coursesAPI } from "../../api/courses";
-import { STACKS } from "../../constants/constant";
 import CourseCard from "../../components/courses/CourseCard";
 import CourseRoadmap from "../../components/courses/CourseRoadmap";
 import { useAuth } from "../../hooks/useAuth";
@@ -27,7 +26,18 @@ export default function CourseDetailPage() {
   const [enrollLoading, setEnrollLoading] = useState(false);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [showSigninModal, setShowSigninModal] = useState(false);
+  const [trending, setTrending] = useState([]);
   const { message } = App.useApp();
+
+  useEffect(() => {
+    coursesAPI.list({ is_trending: true })
+      .then((res) => {
+        const results = res.data?.data?.results || res.data?.results || [];
+        // Map list fields to the shape CourseCard expects.
+        setTrending(results.map((c) => ({ ...c, students: c.student_count, rating: c.average_rating, reviews: c.review_count })));
+      })
+      .catch(() => {});
+  }, []);
 
   // Reset all state when navigating between courses
   useEffect(() => {
@@ -42,35 +52,20 @@ export default function CourseDetailPage() {
   // Fetch course from API
   useEffect(() => {
     const fetchCourse = async () => {
-      let courseSlug = slug;
-
-      // If on /stack/:id route, look up slug from static data
-      if (!courseSlug && id) {
-        const staticCourse = STACKS.find((c) => c.id === parseInt(id));
-        if (staticCourse) {
-          courseSlug = staticCourse.name.toLowerCase().replace(/\s+/g, "-");
-        }
-      }
-
-      if (courseSlug) {
+      if (slug) {
         try {
-          const res = await coursesAPI.detail(courseSlug);
+          const res = await coursesAPI.detail(slug);
           const data = res.data?.data || res.data;
           setCourse(data);
           if (data.is_enrolled) setEnrolled(true);
           setLoading(false);
           return;
         } catch {
-          // API failed, fall back to static
+          // fall through to "not found"
         }
       }
 
-      // Fallback to static data
-      if (id) {
-        setCourse(STACKS.find((c) => c.id === parseInt(id)) || null);
-      } else {
-        setCourse(null);
-      }
+      setCourse(null);
       setLoading(false);
     };
 
@@ -124,7 +119,7 @@ export default function CourseDetailPage() {
   const discountNum = parseInt(course.discount) || 0;
   const priceNum = parseInt(course.price) || 0;
   const discountedPrice = discountNum > 0 ? Math.round(priceNum * (1 - discountNum / 100)) : priceNum;
-  const trendingCourses = STACKS.filter((c) => (c.isTrending || c.is_trending) && c.id !== course.id).slice(0, 4);
+  const trendingCourses = trending.filter((c) => c.id !== course.id).slice(0, 4);
 
   return (
     <div style={{ background: "#f8fafc" }}>
@@ -325,7 +320,7 @@ export default function CourseDetailPage() {
             <Row gutter={[24, 24]}>
               {trendingCourses.map((c) => (
                 <Col key={c.id} xs={24} sm={12} lg={6}>
-                  <CourseCard course={c} />
+                  <CourseCard course={c} useSlug />
                 </Col>
               ))}
             </Row>

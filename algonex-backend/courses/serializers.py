@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from common.serializers import MediaSerializer
+from common.serializers import MediaSerializer, SmartImageModelSerializer
 from .models import Course, Tag, Enrollment, FAQ, Feedback, StudentOutcome, Certificate
 
 
@@ -24,7 +24,7 @@ class FAQSerializer(serializers.ModelSerializer):
 CourseFAQSerializer = FAQSerializer
 
 
-class FeedbackSerializer(serializers.ModelSerializer):
+class FeedbackSerializer(SmartImageModelSerializer):
     student_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -63,7 +63,7 @@ class InstructorSerializer(serializers.Serializer):
         return f"{obj.first_name} {obj.last_name}".strip() or obj.email
 
 
-class CourseListSerializer(serializers.ModelSerializer):
+class CourseListSerializer(SmartImageModelSerializer):
     """Serializer for course list view — lightweight."""
     instructor = InstructorSerializer(read_only=True)
     skills = serializers.SlugRelatedField(many=True, read_only=True, slug_field="name")
@@ -83,7 +83,7 @@ class CourseListSerializer(serializers.ModelSerializer):
         ]
 
 
-class CourseDetailSerializer(serializers.ModelSerializer):
+class CourseDetailSerializer(SmartImageModelSerializer):
     """Serializer for course detail view — full data."""
     instructor = InstructorSerializer(read_only=True)
     skills = SkillSerializer(many=True, read_only=True)
@@ -151,7 +151,7 @@ class CourseCreateUpdateSerializer(serializers.ModelSerializer):
 
 
 
-class EnrollmentCourseSerializer(serializers.ModelSerializer):
+class EnrollmentCourseSerializer(SmartImageModelSerializer):
     """Lightweight course info for enrollment listings."""
 
     class Meta:
