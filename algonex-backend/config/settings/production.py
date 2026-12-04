@@ -96,7 +96,6 @@ if USE_S3:
     # Media URLs point at the site itself; Caddy proxies /media/ to the bucket,
     # which keeps images same-origin and lets Cloudflare cache them.
     AWS_S3_CUSTOM_DOMAIN = os.environ.get("AWS_S3_CUSTOM_DOMAIN", "algonex.co.in")
-    AWS_S3_OBJECT_PARAMETERS = {"CacheControl": "public, max-age=604800"}
     AWS_S3_FILE_OVERWRITE = False
     AWS_DEFAULT_ACL = None
     AWS_QUERYSTRING_AUTH = False
